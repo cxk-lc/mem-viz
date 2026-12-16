@@ -12,6 +12,17 @@ MemViz 面向编程初学者和计算机系统课程。各语言 adapter 记录�
   - **JavaScript（基础版）**（`adapters/js`，Node.js Inspector 子进程单步）——2 份示例（数组遍历与游标 / 对象、Set、模块全局环境）。
 - **在线运行**　Python 和 Java 支持编辑并重新运行。C 和 JavaScript 使用现有追踪文件回放。
 
+![实验室主题下的 Java 内存回放，三条同色箭头从 user、alias 和 u 指向同一个 User 对象](docs/preview.svg)
+
+在 [ReferenceDemo 第 12 步](out/preview.html#step=11) 打开「引用连线」，可以看到 `user`、`alias` 和 `u` 指向同一个对象。通过 `u` 把 `age` 从 20 改成 21 后，另外两个引用也能读到新值。
+
+<details>
+<summary>查看首页和示例库</summary>
+
+![MemViz 首页展示列表遍历、语言筛选器和示例库](docs/home.png)
+
+</details>
+
 **在线示例**（GitHub Pages）：
 Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
 Python：[遍历（游标 i）](https://memviz.movtrue.com/preview-py-traverse.html) · [递归 fact(4)](https://memviz.movtrue.com/preview-py-recursion.html) · [引用与对象](https://memviz.movtrue.com/preview-py-reference.html) · [闭包 cell](https://memviz.movtrue.com/preview-py-closure.html) · [类属性 / dict / set](https://memviz.movtrue.com/preview-py-class.html)
@@ -82,7 +93,9 @@ mem-viz/
 ├── scripts/run-js.sh         # JS adapter（traverse/reference）
 ├── scripts/verify.mjs        # 校验全部 15 份 trace 步数、config、regions 与内嵌预览
 ├── web/index.html            # 演示站首页（GitHub Pages）
-├── docs/preview.svg          # README 预览截图
+├── docs/preview.svg          # Java 对象引用回放，同时用于网站的 screenshot.svg
+├── docs/home.png             # 首页和示例库
+├── docs/ide.png              # 在线编程与字节视图
 ├── .github/workflows/        # CI（追踪 + 校验）与 Pages 部署
 ├── out/                      # 提交的演示产物：trace*.json、preview*.html
 ├── LICENSE                   # MIT
@@ -146,6 +159,10 @@ java --add-modules jdk.jdi -cp out/adapter-classes memviz.Tracer \
 ```
 
 ## Web 在线编程环境
+
+![硬件主题下的 Python 编辑器，左侧显示列表遍历源码和控制台输出，右侧显示 max_v 的字节变化](docs/ide.png)
+
+图中程序遍历列表 `[12, 7, 30, 18]`。当 `max_v` 从 12 更新为 30 时，橙框标出整个 8 字节模拟变量槽，实心橙色标出发生变化的低位字节 `1E`。
 
 ```bash
 # 1) 准备沙箱镜像（默认镜像；也可用 MEMVIZ_PY_IMAGE / MEMVIZ_JAVA_IMAGE 指定已有镜像）
