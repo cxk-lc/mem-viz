@@ -63,10 +63,21 @@ for (const [file, exp] of Object.entries(expected)) {
   if (exp.adapter !== undefined && trace.meta.adapter !== exp.adapter) fail(`${file}: adapter=${trace.meta.adapter}`);
   const cfg = trace.meta.config;
   if (exp.cellBytes !== undefined && cfg.cellBytes !== exp.cellBytes) fail(`${file}: cellBytes=${cfg.cellBytes}`);
+  const regs = trace.meta.regions;
+  if (!Array.isArray(regs) || !regs.length) fail(`${file}: meta.regions missing/empty`);
+  const VALID_KINDS = new Set(['frames', 'objects', 'bindings']);
+  regs.forEach((r, i) => {
+    if (!r.slot) fail(`${file}: region[${i}] missing slot`);
+    if (!VALID_KINDS.has(r.kind)) fail(`${file}: region[${i}] invalid kind=${r.kind}`);
+    if (!r.tag || !r.name) fail(`${file}: region[${i}] missing tag/name`);
+    if (!(r.cols >= 1) || !(r.baseCells >= 1)) fail(`${file}: region[${i}] invalid cols/baseCells`);
+    if (r.color !== undefined && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(r.color)) fail(`${file}: region[${i}] invalid color=${r.color}`);
+  });
+  if (!regs.some((r) => r.kind === 'frames')) fail(`${file}: no frames region`);
+  if (!regs.some((r) => r.kind === 'objects')) fail(`${file}: no objects region`);
   if (exp.staticTag !== undefined) {
-    const regs = trace.meta.regions || [];
-    const st = regs.find((r) => r.slot === 'static');
-    if (!st || st.tag !== exp.staticTag) fail(`${file}: static region tag=${st ? st.tag : 'missing'}`);
+    const st = regs.find((r) => r.kind === 'bindings');
+    if (!st || st.tag !== exp.staticTag) fail(`${file}: bindings region tag=${st ? st.tag : 'missing'}`);
   }
   if (exp.compressedOops !== undefined && cfg.compressedOops !== exp.compressedOops) {
     fail(`${file}: compressedOops=${cfg.compressedOops}`);
@@ -97,5 +108,9 @@ for (const [file, exp] of Object.entries(expected)) {
 const template = fs.readFileSync(path.join(root, 'viewer', 'index.html'), 'utf8');
 const inline = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
 new vm.Script(inline[inline.length - 1]);
+// The viewer must stay region-agnostic: no fixed zone classes / fixed stack-heap-static DOM ids.
+for (const banned of ['.zone.stack', '.zone.heap', '.zone.static', '.r-stack', '.r-heap', '.r-static', "id=\"frames\"", "id=\"objs\"", "id=\"statics\""]) {
+  if (template.includes(banned)) fail(`viewer template still hardcodes ${banned}`);
+}
 
 console.log(`OK: ${Object.keys(expected).length} traces and ${Object.keys(previews).length} previews verified`);

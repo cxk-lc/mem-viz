@@ -60,7 +60,7 @@
   .ln.active { background: rgba(91,157,255,.14); box-shadow: inset 2px 0 0 var(--accent); color: #eef3ff; }
   .ln.active .no { color: var(--accent); }
 
-  /* ---------- one continuous memory space: STACK 3 cols | HEAP 4 cols | META 1 col ---------- */
+  /* ---------- one continuous memory space: dynamic region columns (adapter-declared) ---------- */
   .mem-wrap { overflow: auto; padding: 14px 16px 22px; }
   .board {
     --ch: 72px; --cg: 6px;
@@ -74,14 +74,15 @@
     border-radius: 16px;
     box-shadow: 0 16px 40px rgba(0,0,0,.4), 0 0 0 1px rgba(135,158,200,.16);
   }
-  /* three adjacent colored outer frames partition the SAME space - no gaps between regions */
+  /* adjacent colored outer frames partition the SAME space - gaps between regions are zero.
+     Every region supplies its own palette through inline CSS vars (--zc / --zhead / --zbg / --ztext),
+     generated from its declared color, so region count, order, labels and colours are data-driven. */
   .zone {
     min-width: 0; position: relative; display: flex; flex-direction: column;
     border: 1.5px solid var(--zc); background: var(--zbg);
   }
-  .zone.stack { --zc: rgba(110,160,245,.82); --zhead: rgba(91,157,255,.14); --zbg: rgba(18,34,58,.72); border-radius: 15px 0 0 15px; }
-  .zone.heap  { --zc: rgba(85,195,180,.78);  --zhead: rgba(53,184,166,.13); --zbg: rgba(13,35,35,.72); }
-  .zone.static{ --zc: rgba(170,150,245,.80); --zhead: rgba(167,139,250,.14); --zbg: rgba(27,24,52,.72); border-radius: 0 15px 15px 0; }
+  .zone:first-of-type { border-top-left-radius: 15px; border-bottom-left-radius: 15px; }
+  .zone:last-of-type  { border-top-right-radius: 15px; border-bottom-right-radius: 15px; }
   .zone-head {
     display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
     gap: 3px; height: 62px; flex: none; padding: 5px 8px;
@@ -89,12 +90,9 @@
     overflow: hidden;
   }
   .zone-top { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
-  .zone.stack .zone-head { border-radius: 13.5px 0 0 0; }
-  .zone.static .zone-head { border-radius: 0 13.5px 0 0; }
-  .ztag { font-size: 9.5px; font-weight: 600; letter-spacing: .1em; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; flex: none; background: rgba(8,12,18,.35); }
-  .zone.stack .ztag { color: #8fb8ff; }
-  .zone.heap .ztag { color: #5fd6c6; }
-  .zone.static .ztag { color: #b9a4ff; }
+  .zone:first-of-type .zone-head { border-top-left-radius: 13.5px; }
+  .zone:last-of-type  .zone-head { border-top-right-radius: 13.5px; }
+  .ztag { font-size: 9.5px; font-weight: 600; letter-spacing: .1em; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; flex: none; background: rgba(8,12,18,.35); color: var(--ztext, #8fb8ff); }
   .zname { font-size: 11px; color: #e2e9f4; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pill {
     margin-left: 0; flex: none; font-size: 8.5px; line-height: 1.5; color: #cdd7e8; white-space: nowrap;
@@ -115,8 +113,8 @@
     flex: none; height: var(--ch); min-height: var(--ch);
     width: calc((100% - (var(--cols) - 1) * var(--cg)) / var(--cols) * var(--span, 1) + (var(--span, 1) - 1) * var(--cg));
   }
-  .alloc.frame-alloc { border-color: rgba(91, 157, 255, .30); background: rgba(91, 157, 255, .045); }
-  .alloc.frame-alloc.cur { border-color: rgba(140, 185, 250, .58); background: rgba(91, 157, 255, .075); }
+  .alloc.frame-alloc { border-color: color-mix(in srgb, var(--zc) 32%, #2b384c); background: color-mix(in srgb, var(--zc) 5%, transparent); }
+  .alloc.frame-alloc.cur { border-color: color-mix(in srgb, var(--zc) 62%, #ffffff); background: color-mix(in srgb, var(--zc) 8%, transparent); }
   .alloc.heap-alloc {
     border-color: color-mix(in srgb, var(--oc, #35b8a6) 40%, #2b384c);
     background: rgba(15, 32, 34, .48); border-left: 3px solid var(--oc, var(--teal));
@@ -140,22 +138,18 @@
   .cellblk .cut { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
   .cellblk .cut-h { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
 
-  /* region colours: every cell of a region is outlined and tinted with the region colour */
-  .r-stack:not(.free) { background: #15243c; border-color: rgba(110,160,245,.55); }
-  .r-heap:not(.free)  { background: #112a2a; border-color: rgba(85,195,180,.50); }
-  .r-static:not(.free){ background: #1d1a36; border-color: rgba(170,150,245,.50); }
+  /* region colours: every cell inside a zone inherits the zone's --zc and is tinted from it */
+  .cellblk.rz:not(.free):not(.pad) { background: color-mix(in srgb, var(--zc) 10%, #101824); border-color: color-mix(in srgb, var(--zc) 50%, #2b384c); }
   .cellblk.free { align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em; }
-  .r-stack.free { background: rgba(91,157,255,.12); border: 1px solid rgba(91,157,255,.46); color: rgba(172,201,246,.55); }
-  .r-heap.free  { background: rgba(53,184,166,.10); border: 1px solid rgba(53,184,166,.44); color: rgba(142,222,207,.55); }
-  .r-static.free{ background: rgba(167,139,250,.10); border: 1px solid rgba(167,139,250,.44); color: rgba(192,177,250,.55); }
+  .cellblk.rz.free { background: color-mix(in srgb, var(--zc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--zc) 44%, transparent); color: color-mix(in srgb, var(--zc) 55%, #cdd7e8); }
   .cellblk.free span { pointer-events: none; }
 
   .cellblk.objblk { border-left: 3px solid var(--oc, var(--line)); }
   .cellblk.ohead { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
   .cellblk.pad { background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.2); color: var(--muted); }
 
-  .cellblk.fhead { background: #21395f; border-color: rgba(140,185,250,.75); }
-  .cellblk.fhead.cur { background: #2a4a7c; border-color: rgba(170,205,255,.95); box-shadow: 0 0 0 1px rgba(140,185,250,.45); }
+  .cellblk.fhead { background: color-mix(in srgb, var(--zc) 24%, #101824); border-color: color-mix(in srgb, var(--zc) 72%, #ffffff); }
+  .cellblk.fhead.cur { background: color-mix(in srgb, var(--zc) 36%, #101824); border-color: color-mix(in srgb, var(--zc) 55%, #ffffff); box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 45%, transparent); }
   .fhead .b-sub { color: #b9cdea; }
 
   /* state highlights (declared after region colours so they win) */
@@ -269,7 +263,7 @@
 
 <footer id="events"></footer>
 
-<script id="trace-data" type="application/json">{"meta":{"mainClass":"ArrayDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","tag":"STACK","name":"线程栈","cols":3,"baseCells":24},{"slot":"heap","tag":"HEAP","name":"堆 · 对象与数组","cols":4,"baseCells":32},{"slot":"static","tag":"META","name":"元空间","cols":1,"baseCells":8}],"stepCount":17,"truncated":false,"source":"public class ArrayDemo {\n    static int sum(int[] a, int count) {\n        int total = 0;\n        for (int i = 0; i \u003c count; i++) {\n            total = total + a[i];\n        }\n        return total;\n    }\n\n    public static void main(String[] args) {\n        int[] scores = new int[3];\n        scores[0] = 90;\n        scores[1] = 85;\n        scores[2] = 77;\n        int result = sum(scores, 3);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:14:05.136868Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":11,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":12,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 scores = int[] #38","frame":0,"name":"scores","to":"int[] #38"},{"type":"new","text":"创建 int[] #38","id":"38"}]},{"index":2,"line":13,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":13,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[0]: 0 → 90","id":"38","field":"0","from":"0","to":"90"}]},{"index":3,"line":14,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":14,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[1]: 0 → 85","id":"38","field":"1","from":"0","to":"85"}]},{"index":4,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[2]: 0 → 77","id":"38","field":"2","from":"0","to":"77"}]},{"index":5,"line":3,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":3,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 sum(a = int[] #38, count = 3)","frame":0}]},{"index":6,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 total = 0","frame":0,"name":"total","to":"0"}]},{"index":7,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 i = 0","frame":0,"name":"i","to":"0"}]},{"index":8,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 0 → 90","frame":0,"name":"total","from":"0","to":"90"}]},{"index":9,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 0 → 1","frame":0,"name":"i","from":"0","to":"1"}]},{"index":10,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 90 → 175","frame":0,"name":"total","from":"90","to":"175"}]},{"index":11,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 1 → 2","frame":0,"name":"i","from":"1","to":"2"}]},{"index":12,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 175 → 252","frame":0,"name":"total","from":"175","to":"252"}]},{"index":13,"line":7,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":7,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 7 行（sum）"}]},{"index":14,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":15,"line":16,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":16,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 result = 252","frame":0,"name":"result","to":"252"}]},{"index":16,"line":17,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":17,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"step","text":"到达第 17 行（main）"}]}]}</script>
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"ArrayDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"线程栈","cols":3,"baseCells":24},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆 · 对象与数组","cols":4,"baseCells":32},{"slot":"static","kind":"bindings","tag":"META","name":"元空间","cols":1,"baseCells":8}],"stepCount":17,"truncated":false,"source":"public class ArrayDemo {\n    static int sum(int[] a, int count) {\n        int total = 0;\n        for (int i = 0; i \u003c count; i++) {\n            total = total + a[i];\n        }\n        return total;\n    }\n\n    public static void main(String[] args) {\n        int[] scores = new int[3];\n        scores[0] = 90;\n        scores[1] = 85;\n        scores[2] = 77;\n        int result = sum(scores, 3);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:37:15.302538Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":11,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":12,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 scores = int[] #38","frame":0,"name":"scores","to":"int[] #38"},{"type":"new","text":"创建 int[] #38","id":"38"}]},{"index":2,"line":13,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":13,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[0]: 0 → 90","id":"38","field":"0","from":"0","to":"90"}]},{"index":3,"line":14,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":14,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[1]: 0 → 85","id":"38","field":"1","from":"0","to":"85"}]},{"index":4,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[2]: 0 → 77","id":"38","field":"2","from":"0","to":"77"}]},{"index":5,"line":3,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":3,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 sum(a = int[] #38, count = 3)","frame":0}]},{"index":6,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 total = 0","frame":0,"name":"total","to":"0"}]},{"index":7,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 i = 0","frame":0,"name":"i","to":"0"}]},{"index":8,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 0 → 90","frame":0,"name":"total","from":"0","to":"90"}]},{"index":9,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 0 → 1","frame":0,"name":"i","from":"0","to":"1"}]},{"index":10,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 90 → 175","frame":0,"name":"total","from":"90","to":"175"}]},{"index":11,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 1 → 2","frame":0,"name":"i","from":"1","to":"2"}]},{"index":12,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 175 → 252","frame":0,"name":"total","from":"175","to":"252"}]},{"index":13,"line":7,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":7,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 7 行（sum）"}]},{"index":14,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":15,"line":16,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":16,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 result = 252","frame":0,"name":"result","to":"252"}]},{"index":16,"line":17,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":17,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"step","text":"到达第 17 行（main）"}]}]}</script>
 <script>
 (function () {
   'use strict';
@@ -289,66 +283,120 @@
   })();
   var PALETTE = ['#5b9dff', '#35b8a6', '#f2b84b', '#a78bfa', '#ff8a7a', '#45c97c', '#f472b6', '#38bdf8'];
   var NEUTRAL = '#8a94a7';
-  var STACK_COLS = 3, HEAP_COLS = 4;   // vertical bands: 3 + 4 + 1 = 8 cols; 8 rows -> 64 cells
-  var STACK_BASE = 24, HEAP_BASE = 32, STATIC_BASE = 8; // cells per region (24 + 32 + 8 = 64)
+  // Three rendering primitives an adapter can compose into ANY ordered region list:
+  //   frames   = call-stack frame containers (variables inside a frame)
+  //   objects  = object / array / string containers
+  //   bindings = named value bindings laid out vertically (globals / statics / registers)
+  var KIND_DEFAULT = {
+    frames:   { tag: 'STACK', name: '调用栈',       cols: 3, baseCells: 24, color: '#6ea0f5' },
+    objects:  { tag: 'HEAP',  name: '堆',           cols: 4, baseCells: 32, color: '#55c3b4' },
+    bindings: { tag: 'DATA',  name: '绑定 / 全局区', cols: 1, baseCells: 8,  color: '#aa96f5' }
+  };
+  // Legacy fallback ONLY when a trace has no meta.regions at all. When an adapter declares
+  // meta.regions, the viewer renders exactly that list (any count / order / slot ids / colours).
   var DEFAULT_REGIONS = [
-    { slot: 'stack', tag: 'STACK', name: '调用栈', cols: 3, baseCells: 24 },
-    { slot: 'heap', tag: 'HEAP', name: '堆', cols: 4, baseCells: 32 },
-    { slot: 'static', tag: 'STATIC', name: '静态 / 全局区', cols: 1, baseCells: 8 }
+    { slot: 'stack',  kind: 'frames',   tag: 'STACK',  name: '调用栈',         cols: 3, baseCells: 24 },
+    { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',             cols: 4, baseCells: 32 },
+    { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区',  cols: 1, baseCells: 8 }
   ];
   var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null };
 
-  // Regions are declared by the adapter in meta.regions (labels / columns / base cells
-  // are language-specific: Java META=metaspace, C DATA=static data, JS/Python GLOBAL).
-  function regionSpec(slot) {
-    var list = state.regions || DEFAULT_REGIONS;
-    for (var i = 0; i < list.length; i++) if (list[i].slot === slot) return list[i];
-    return null;
+  function inferKind(g) {
+    if (g.kind === 'frames' || g.kind === 'objects' || g.kind === 'bindings') return g.kind;
+    if (g.slot === 'stack') return 'frames';
+    if (g.slot === 'heap') return 'objects';
+    if (g.slot === 'static') return 'bindings';
+    return 'bindings';
   }
+  function parseHexColor(hex) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return null;
+    var h = m[1];
+    if (h.length === 3) h = h.replace(/./g, function (c) { return c + c; });
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function regionStyle(color) {
+    var c = parseHexColor(color) || [110, 160, 245];
+    var bg = [0, 1, 2].map(function (i) { return Math.round(9 + (c[i] - 9) * 0.12); });
+    return '--zc:rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',.82); '
+      + '--zhead:rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',.15); '
+      + '--zbg:rgba(' + bg[0] + ',' + bg[1] + ',' + bg[2] + ',.72); '
+      + '--ztext:' + color + ';';
+  }
+  // Regions come from meta.regions as declared by the adapter's language memory model.
+  // There is no fixed three-region / stack-heap-static requirement and no forced order.
   function normalizeRegions(meta) {
     var given = meta && Array.isArray(meta.regions) ? meta.regions : null;
-    if (!given) return DEFAULT_REGIONS.map(function (r) { return Object.assign({}, r); });
-    var out = [];
+    if (!given) {
+      return DEFAULT_REGIONS.map(function (r) {
+        return Object.assign({}, r, { color: KIND_DEFAULT[r.kind].color });
+      });
+    }
+    var out = [], used = {};
     given.forEach(function (g) {
       if (!g || !g.slot) return;
-      var base = DEFAULT_REGIONS.find(function (r) { return r.slot === g.slot; });
-      if (!base) return;
+      var slot = String(g.slot), base = slot, n = 2;
+      while (used[slot]) { slot = base + '-' + (n++); }
+      used[slot] = true;
+      var kind = inferKind(Object.assign({}, g, { slot: slot }));
+      var def = KIND_DEFAULT[kind];
       out.push({
-        slot: g.slot,
-        tag: g.tag || base.tag,
-        name: g.name || base.name,
-        cols: Math.max(1, Number(g.cols) || base.cols),
-        baseCells: Math.max(1, Number(g.baseCells) || base.baseCells)
+        slot: slot,
+        kind: kind,
+        tag: g.tag || def.tag,
+        name: g.name || def.name,
+        cols: Math.max(1, Number(g.cols) || def.cols),
+        baseCells: Math.max(1, Number(g.baseCells) || def.baseCells),
+        color: parseHexColor(g.color) ? String(g.color).trim() : def.color
       });
     });
-    // stack and heap are required; static may be omitted by an adapter without a global area
-    if (!out.some(function (r) { return r.slot === 'stack'; })) out.unshift(Object.assign({}, DEFAULT_REGIONS[0]));
-    if (!out.some(function (r) { return r.slot === 'heap'; })) out.push(Object.assign({}, DEFAULT_REGIONS[1]));
-    var order = { stack: 0, heap: 1, static: 2 };
-    out.sort(function (a, b) { return order[a.slot] - order[b.slot]; });
     return out;
+  }
+  function effectiveCols(r, C) {
+    if (r.kind === 'frames') return Math.max(r.cols, C.frameHeaderCells);
+    if (r.kind === 'objects') return Math.max(r.cols, C.arrayHeaderCells, C.objectHeaderCells);
+    return Math.max(1, r.cols);
   }
   function mountZones(meta) {
     state.regions = normalizeRegions(meta);
+    var C = readConfig(meta);
     var mem = $('mem');
     var svg = $('edges');
     mem.innerHTML = '';
-    state.regions.forEach(function (r) {
+    var cols = [];
+    state.regions.forEach(function (r, idx) {
+      r.cols = effectiveCols(r, C);
+      cols.push(r.cols + 'fr');
       var sec = document.createElement('section');
-      sec.className = 'zone ' + r.slot;
+      sec.className = 'zone';
+      sec.setAttribute('data-region', r.slot);
+      sec.setAttribute('data-kind', r.kind);
+      sec.setAttribute('style', regionStyle(r.color));
       var head = document.createElement('header');
       head.className = 'zone-head';
       head.innerHTML = '<div class="zone-top"><span class="ztag">' + esc(r.tag) + '</span>'
         + '<span class="zname" title="' + esc(r.name) + '">' + esc(r.name) + '</span></div>'
-        + '<span class="pill" id="' + r.slot + 'Stat">–</span>';
+        + '<span class="pill" data-stat-index="' + idx + '">–</span>';
       var body = document.createElement('div');
-      body.className = r.slot === 'static' ? 'staticgrid' : 'zone-body';
-      body.id = r.slot === 'stack' ? 'frames' : (r.slot === 'heap' ? 'objs' : 'statics');
+      body.className = r.kind === 'bindings' ? 'staticgrid' : 'zone-body';
+      body.setAttribute('data-body-index', String(idx));
       sec.appendChild(head);
       sec.appendChild(body);
       mem.appendChild(sec);
     });
+    mem.style.gridTemplateColumns = cols.length ? cols.join(' ') : '1fr';
     if (svg) mem.appendChild(svg);
+  }
+
+  // Resolve which slice of a step belongs to a region: explicit step.regions[slot] wins,
+  // otherwise legacy frame/heap/statics fields are mapped by the region's kind.
+  function regionData(step, region) {
+    if (step.regions && Object.prototype.hasOwnProperty.call(step.regions, region.slot)) {
+      return step.regions[region.slot];
+    }
+    if (region.kind === 'frames') return step.frames || [];
+    if (region.kind === 'objects') return step.heap || [];
+    return step.statics || {};
   }
 
   // ---------------------------------------------------------------- helpers
@@ -539,11 +587,29 @@
   function loadTrace(data) {
     if (!data || !data.steps) return;
     state.trace = data;
+    mountZones(data.meta || {});
+    state.cfg = readConfig(data.meta);
+    // Adapters may supply per-step `regions` keyed by slot; mirror the first region of each
+    // kind into legacy frames/heap/statics so cursor/transition helpers keep working.
+    data.steps.forEach(function (s) {
+      if (!s.regions) return;
+      (state.regions || []).forEach(function (r) {
+        if (!Object.prototype.hasOwnProperty.call(s.regions, r.slot)) return;
+        if (r.kind === 'frames' && !Array.isArray(s.frames)) s.frames = s.regions[r.slot] || [];
+        if (r.kind === 'objects' && !Array.isArray(s.heap)) s.heap = s.regions[r.slot] || [];
+        if (r.kind === 'bindings' && !s.statics) s.statics = s.regions[r.slot] || {};
+      });
+    });
     state.order = new Map();
     data.steps.forEach(function (s) {
-      (s.heap || []).forEach(function (o) {
-        var id = String(o.id);
-        if (!state.order.has(id)) state.order.set(id, state.order.size);
+      (state.regions || []).forEach(function (r) {
+        if (r.kind !== 'objects') return;
+        var list = regionData(s, r);
+        if (!Array.isArray(list)) return;
+        list.forEach(function (o) {
+          var id = String(o.id);
+          if (!state.order.has(id)) state.order.set(id, state.order.size);
+        });
       });
     });
     state.colors = new Map();
@@ -551,12 +617,15 @@
     state.allocTotal = [];
     var seen = new Set();
     data.steps.forEach(function (s) {
-      (s.heap || []).forEach(function (o) { seen.add(String(o.id)); });
+      (state.regions || []).forEach(function (r) {
+        if (r.kind !== 'objects') return;
+        var list = regionData(s, r);
+        if (!Array.isArray(list)) return;
+        list.forEach(function (o) { seen.add(String(o.id)); });
+      });
       state.allocTotal.push(seen.size);
     });
     state.cursorByStep = data.steps.map(computeCursors);
-    mountZones(data.meta || {});
-    state.cfg = readConfig(data.meta);
     var meta = data.meta || {};
     $('meta').textContent = (meta.mainClass || '') + ' · ' + data.steps.length + ' 步' + (meta.truncated ? ' · 已截断' : '');
     if ($('adapterTag')) $('adapterTag').textContent = meta.adapter ? ('适配器 ' + meta.adapter) : '运行时内存板';
@@ -569,47 +638,17 @@
     render();
   }
 
-  function render() {
-    var trace = state.trace;
-    if (!trace) return;
-    var s = trace.steps[state.step];
-    if (!s) return;
-    state.hoverId = null;
+  // ---------------------------------------------------------------- region renderers
+  // A language memory model is an ordered list of regions rendered by one of three
+  // primitives: frames (call-stack containers), objects (heap containers), bindings (named values).
 
-    document.querySelectorAll('.ln').forEach(function (el) {
-      el.classList.toggle('active', Number(el.dataset.line) === s.line);
-    });
-    var activeLn = document.querySelector('.ln.active');
-    if (activeLn) activeLn.scrollIntoView({ block: 'nearest' });
-
-    var sets = { newIds: new Set(), fields: new Set(), locals: new Set(), allocSlots: new Set(), statics: new Set() };
-    (s.events || []).forEach(function (e) {
-      if (e.type === 'new') sets.newIds.add(String(e.id));
-      else if (e.type === 'field') sets.fields.add(String(e.id) + '.' + e.field);
-      else if (e.type === 'local') {
-        sets.locals.add(e.frame + '|' + e.name);
-        if (e.from === undefined || e.from === null) sets.allocSlots.add(e.frame + '|' + e.name);
-      } else if (e.type === 'static') sets.statics.add(e.name);
-    });
-
+  function renderFramesRegion(body, stat, data, region, sets, hasCall) {
     var C = cfg();
-    var framesRaw = s.frames || [];
+    var framesRaw = Array.isArray(data) ? data : [];
+    var cols = region.cols;
+    var baseCells = Math.max(cols, region.baseCells);
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
-    var hasCall = (s.events || []).some(function (e) { return e.type === 'call'; });
-
-    // ---------- STACK region: adapter-declared columns / base cells (default 3 cols, 24 cells) ----------
-    // Every stack frame is ONE allocation container (blue box) that encloses its own frame-header cell
-    // and its own variable slot cells. Frames stack downward: main first, callees appended below.
-    var stackSpec = regionSpec('stack');
-    var heapSpec = regionSpec('heap');
-    var staticSpec = regionSpec('static');
-    var baseStackCols = Math.max(1, Number(stackSpec && stackSpec.cols) || STACK_COLS);
-    var baseHeapCols = Math.max(1, Number(heapSpec && heapSpec.cols) || HEAP_COLS);
-    var baseStackCells = Math.max(baseStackCols, Number(stackSpec && stackSpec.baseCells) || STACK_BASE);
-    var baseHeapCells = Math.max(baseHeapCols, Number(heapSpec && heapSpec.baseCells) || HEAP_BASE);
-    var baseStaticCells = Math.max(1, Number(staticSpec && staticSpec.baseCells) || STATIC_BASE);
-    var stackCols = Math.max(baseStackCols, C.frameHeaderCells);
-    var stackUsed = 0, stackHtml = '';
+    var used = 0, html = '';
     frames.forEach(function (item) {
       var f = item.f, idx = item.idx;
       var depth = framesRaw.length - idx;
@@ -623,7 +662,7 @@
         var key = idx + '|' + l.name;
         var changed = sets.locals.has(key);
         var alloc = sets.allocSlots.has(key);
-        var cls = 'r-stack slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
+        var cls = 'rz slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
         var inner = '<div class="b-top"><span class="sl" title="帧内槽位 ' + li + '">槽 ' + li + '</span>'
           + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
           + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
@@ -631,49 +670,44 @@
         return blockHtml(cls, span, 'data-slot="local-' + idx + '-' + esc(l.name) + '"', inner);
       });
       var frameCells = C.frameHeaderCells + slotSum;
-      stackUsed += frameCells;
+      used += frameCells;
       var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + C.frameHeaderBytes + 'B</span></div>'
         + '<div class="b-main">' + esc(fname) + '</div>'
         + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + (frameCells * cell()) + 'B（' + frameCells + ' 格）</div>';
-      var headCell = blockHtml('r-stack fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, '', headInner);
-      stackHtml += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + stackCols + '">'
+      var headCell = blockHtml('rz fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, '', headInner);
+      html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
         + headCell + slotHtml.join('') + '</div>';
     });
-    var stackRows = Math.max(Math.ceil(baseStackCells / stackCols), Math.ceil(stackUsed / stackCols));
-    var stackCells = stackRows * stackCols;
-    var stackFree = Math.max(0, stackCells - stackUsed);
-    $('frames').innerHTML = stackHtml + (stackFree
-      ? '<div class="freegrid" style="grid-template-columns:repeat(' + stackCols + ',minmax(0,1fr))">' + repeatFree(stackFree, 'r-stack') + '</div>'
+    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(used / cols));
+    var cells = rows * cols;
+    var free = Math.max(0, cells - used);
+    body.innerHTML = html + (free
+      ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
       : '');
-    $('stackStat').textContent = framesRaw.length + ' 帧 · ' + stackUsed + '/' + stackCells + ' 格 · ' + (stackUsed * cell()) + 'B';
+    if (stat) stat.textContent = framesRaw.length + ' 帧 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+  }
 
-    // ---------- HEAP band: heapCols cells wide, base 8 rows ----------
-    // Every object / array / string is ONE allocation container (colored box) that encloses its own
-    // header cell, field cells and (for arrays) its element cells laid out contiguously inside the box.
-    var heapCols = Math.max(baseHeapCols, C.arrayHeaderCells, C.objectHeaderCells);
-    var gridCols = [stackCols + 'fr', heapCols + 'fr'];
-    if ($('statics')) gridCols.push('1fr');
-    $('mem').style.gridTemplateColumns = gridCols.join(' ');
-    var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
-    var heap = (s.heap || []).slice().sort(function (a, b) {
+  function renderObjectsRegion(body, stat, data, region, sets, cursors) {
+    var C = cfg();
+    var cols = region.cols;
+    var baseCells = Math.max(cols, region.baseCells);
+    var list = (Array.isArray(data) ? data : []).slice().sort(function (a, b) {
       return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
     });
-    var heapUsed = 0, heapHtml = '';
-
-    heap.forEach(function (o) {
+    var totalUsed = 0, html = '';
+    list.forEach(function (o) {
       var oid = String(o.id);
       var isNew = sets.newIds.has(oid);
       var color = objColor(oid);
       var items = [];
       var used = 0;
       var pos = '块 ' + ((state.order.get(oid) || 0) + 1);
-
       function pushBlk(span, cls, attrs, inner) {
-        items.push(blockHtml('r-heap ' + cls, span, attrs, inner));
+        items.push(blockHtml('rz ' + cls, span, attrs, inner));
       }
       function pushPads(n) {
         for (var p = 0; p < n; p++) {
-          items.push(padBlk('r-heap'));
+          items.push(padBlk('rz'));
           used += 1;
         }
       }
@@ -682,7 +716,7 @@
         var disp = o.display || '""';
         var raw = disp.replace(/^"|"$/g, '');
         var bytes = Math.max(1, raw.length);
-        var contentCells = Math.max(1, Math.min(heapCols, Math.ceil(bytes / cell())));
+        var contentCells = Math.max(1, Math.min(cols, Math.ceil(bytes / cell())));
         var oh = C.objectHeaderCells;
         used = oh + contentCells;
         pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '"',
@@ -733,41 +767,82 @@
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
       }
 
-      heapUsed += used;
-      heapHtml += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + heapCols + '">'
+      totalUsed += used;
+      html += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + cols + '">'
         + items.join('') + '</div>';
     });
-
-    var heapRows = Math.max(Math.ceil(baseHeapCells / heapCols), Math.ceil(heapUsed / heapCols));
-    var heapCells = heapRows * heapCols;
-    var heapFree = Math.max(0, heapCells - heapUsed);
-    heapHtml += heapFree
-      ? '<div class="freegrid" style="grid-template-columns:repeat(' + heapCols + ',minmax(0,1fr))">' + repeatFree(heapFree, 'r-heap') + '</div>'
+    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(totalUsed / cols));
+    var cells = rows * cols;
+    var free = Math.max(0, cells - totalUsed);
+    html += free
+      ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
       : '';
-    $('objs').innerHTML = heapHtml;
-    $('heapStat').textContent = heap.length + ' 对象 · ' + heapUsed + '/' + heapCells + ' 格 · ' + (heapUsed * cell()) + 'B';
+    body.innerHTML = html;
+    if (stat) stat.textContent = list.length + ' 对象 · ' + totalUsed + '/' + cells + ' 格 · ' + (totalUsed * cell()) + 'B';
+  }
 
-    // ---------- STATIC / GLOBAL region (optional): single vertical column ----------
-    // Static/global fields are laid out top-to-bottom; wide types span 2 rows.
-    if ($('statics')) {
-      var statics = Object.entries(s.statics || {});
-      var staticUsed = 0, staticHtml = '';
-      statics.forEach(function (entry) {
-        var key = entry[0], val = entry[1];
-        var span = valSpan(val);
-        staticUsed += span;
-        var changed = sets.statics.has(key);
-        var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
-        var inner = '<div class="b-top"><span class="sl">static</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
-          + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
-          + '<div class="b-val">' + valHtml(val) + '</div>';
-        staticHtml += blockHtmlV('r-static sfield' + (changed ? ' changed' : ''), span, 'data-slot="static-' + esc(key) + '"', inner);
-      });
-      var staticCells = Math.max(baseStaticCells, staticUsed);
-      staticHtml += repeatFree(staticCells - staticUsed, 'r-static');
-      $('statics').innerHTML = staticHtml;
-      $('staticStat').textContent = statics.length + ' 字段 · ' + staticUsed + '/' + staticCells + ' 格 · ' + (staticUsed * cell()) + 'B';
+  function renderBindingsRegion(body, stat, data, region, regionIndex, sets) {
+    var entries = [];
+    if (Array.isArray(data)) {
+      data.forEach(function (it) { if (it && it.name != null) entries.push([String(it.name), it.value]); });
+    } else {
+      entries = Object.entries(data || {});
     }
+    var label = esc((region.tag || '').toLowerCase());
+    var used = 0, html = '';
+    entries.forEach(function (entry) {
+      var key = entry[0], val = entry[1];
+      var span = valSpan(val);
+      used += span;
+      var changed = sets.statics.has(key);
+      var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
+      var inner = '<div class="b-top"><span class="sl">' + label + '</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+        + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
+        + '<div class="b-val">' + valHtml(val) + '</div>';
+      html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, 'data-slot="binding-' + regionIndex + '-' + esc(key) + '"', inner);
+    });
+    var cells = Math.max(region.baseCells, used);
+    html += repeatFree(cells - used, 'rz');
+    body.innerHTML = html;
+    if (stat) stat.textContent = entries.length + ' 项 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+  }
+
+  function render() {
+    var trace = state.trace;
+    if (!trace) return;
+    var s = trace.steps[state.step];
+    if (!s) return;
+    state.hoverId = null;
+
+    document.querySelectorAll('.ln').forEach(function (el) {
+      el.classList.toggle('active', Number(el.dataset.line) === s.line);
+    });
+    var activeLn = document.querySelector('.ln.active');
+    if (activeLn) activeLn.scrollIntoView({ block: 'nearest' });
+
+    var sets = { newIds: new Set(), fields: new Set(), locals: new Set(), allocSlots: new Set(), statics: new Set() };
+    (s.events || []).forEach(function (e) {
+      if (e.type === 'new') sets.newIds.add(String(e.id));
+      else if (e.type === 'field') sets.fields.add(String(e.id) + '.' + e.field);
+      else if (e.type === 'local') {
+        sets.locals.add(e.frame + '|' + e.name);
+        if (e.from === undefined || e.from === null) sets.allocSlots.add(e.frame + '|' + e.name);
+      } else if (e.type === 'static') sets.statics.add(e.name);
+    });
+
+    var hasCall = (s.events || []).some(function (e) { return e.type === 'call'; });
+    var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
+
+    // Render every region exactly as declared by the adapter, in declared order.
+    (state.regions || []).forEach(function (r, idx) {
+      var body = document.querySelector('#mem [data-body-index="' + idx + '"]');
+      var stat = document.querySelector('#mem [data-stat-index="' + idx + '"]');
+      if (!body) return;
+      var data = regionData(s, r);
+      if (r.kind === 'frames') renderFramesRegion(body, stat, data, r, sets, hasCall);
+      else if (r.kind === 'objects') renderObjectsRegion(body, stat, data, r, sets, cursors);
+      else renderBindingsRegion(body, stat, data, r, idx, sets);
+    });
 
     $('events').innerHTML = (s.events || []).map(function (e) {
       return '<span class="ev ' + esc(e.type) + '">' + esc(e.text) + '</span>';

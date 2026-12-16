@@ -686,9 +686,9 @@ def run_trace(debugger):
                      "malloc blocks have a 16B block header; globals live in the DATA region; local aggregates are flattened into slots"),
         },
         "regions": [
-            {"slot": "stack", "tag": "STACK", "name": "栈 · 栈帧与局部变量", "cols": 3, "baseCells": 24},
-            {"slot": "heap", "tag": "HEAP", "name": "堆 · malloc 块", "cols": 4, "baseCells": 32},
-            {"slot": "static", "tag": "DATA", "name": "静态区", "cols": 1, "baseCells": 8},
+            {"slot": "stack", "kind": "frames", "tag": "STACK", "name": "栈 · 栈帧与局部变量", "cols": 3, "baseCells": 24},
+            {"slot": "heap", "kind": "objects", "tag": "HEAP", "name": "堆 · malloc 块", "cols": 4, "baseCells": 32},
+            {"slot": "static", "kind": "bindings", "tag": "DATA", "name": "静态区", "cols": 1, "baseCells": 8},
         ],
     }
     if error_msg:

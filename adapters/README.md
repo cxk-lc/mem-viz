@@ -25,10 +25,10 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
     "truncated": false,           // 超过步数上限时为 true
     "source": "…完整源码…",       // 查看器左侧源码区直接展示
     "generatedAt": "2026-…Z",     // ISO-8601，可选
-    "regions": [                  // 区域声明（查看器按此渲染标签 / 列数 / 基准容量）
-      { "slot": "stack",  "tag": "STACK", "name": "调用栈", "cols": 3, "baseCells": 24 },
-      { "slot": "heap",   "tag": "HEAP",  "name": "堆",     "cols": 4, "baseCells": 32 },
-      { "slot": "static", "tag": "DATA",  "name": "静态区",  "cols": 1, "baseCells": 8 }   // 可省略
+    "regions": [                  // 区域声明：数量 / 顺序 / 标签 / 颜色 / 列数 / 容量全由 adapter（语言内存模型）决定
+      { "slot": "stack",  "kind": "frames",   "tag": "STACK", "name": "调用栈", "cols": 3, "baseCells": 24 },
+      { "slot": "heap",   "kind": "objects",  "tag": "HEAP",  "name": "堆",     "cols": 4, "baseCells": 32 },
+      { "slot": "static", "kind": "bindings", "tag": "DATA",  "name": "静态区",  "cols": 1, "baseCells": 8, "color": "#aa96f5" }
     ],
     "config": {
       "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
@@ -53,10 +53,23 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
     } ],
     "heap": [ <HeapObject> ],     // 当前可达对象（含数组 / 字符串等）
     "statics": { "Main.count": <Value> },
+    // 可选：按区域 slot 精确提供数据（任意数量的区域 / 多个 bindings 区 / 任意 slot 名）
+    // "regions": { "stack": [...frames], "heap": [...objects], "static": {...bindings} }
     "events": [ { "type": "…", "text": "人类可读的一句话", "…": "可选字段" } ]
   } ]
 }
 ```
+
+### Region 声明（`meta.regions`）
+
+- 查看器**不预设区域数量、顺序或名字**：`regions` 数组就是从左到右的完整区域列表（1 个、2 个、4 个或更多均可），每个区域独立声明标签、名称、配色、列宽与基准容量；不再要求 `stack` / `heap` 必选，也不再强制第三区叫 `static`。
+- `slot` 是任意唯一标识；`kind` 选择渲染原语：
+  - `frames`：调用栈帧容器（帧头 + 帧内变量槽）。
+  - `objects`：对象 / 数组 / 字符串容器（对象头 / 数组头 + 字段 / 元素格）。
+  - `bindings`：竖向排列的命名值（全局 / 静态 / 寄存器等；数据可为对象映射或 `[{name,value}]`）。
+- 数据取值顺序：优先 `step.regions[slot]`（适用于任意 slot、同一 `kind` 多个区域）；否则按 `kind` 回退到旧字段 `step.frames` / `step.heap` / `step.statics`；完全没有 `meta.regions` 的旧 trace 才回退到默认三区。
+- 未给 `tag` / `name` / `cols` / `baseCells` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、标题底色、区域底色与格子染色。
+- 示例：只有寄存器和堆的语言可只声明 `[{slot:"reg",kind:"bindings"...},{slot:"heap",kind:"objects"...}]`；有多个全局表时可声明多个 `bindings` 区并用各自的 `slot` 在 `step.regions` 中取数。
 
 ### Value
 
@@ -149,5 +162,5 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 | C++ / Go / Rust … | 调试器 + DWARF / IR 插桩 | 待做 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 动态渲染区域标签、列数与基准容量（`stack`/`heap` 必选，`static` 可省略；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
+> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数/容量，`frames`/`objects`/`bindings` 任意组合；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
 > 仍需泛化的待办：真实指针地址 vs 逻辑 `#id` 的 UI 尚未区分、并发/线程视图未建模、DWARF/复杂类型布局待补；新语言 adapter 可按现有字段先跑通，再一起补齐。

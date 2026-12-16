@@ -2,13 +2,13 @@
 
 一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的 **64 格内存板**。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
 
-- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时（schema 见下文）。
+- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时，按 `meta.regions`（区域数量、顺序、标签、颜色、列数、容量、渲染类型）适配不同语言的内存模型（schema 见下文）。
 - **已接入 adapter（15 份示例）**：
   - **Java**（`adapters/java`，JDK JDI 真实执行追踪）——6 份示例；
   - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）；
   - **C（基础版）**（`adapters/c`，LLDB 行断点 + `malloc` 断点）——2 份示例（`malloc` 数组遍历 / 结构体指针、别名、字符串、全局变量）；
   - **JavaScript（基础版）**（`adapters/js`，Node.js Inspector 子进程单步）——2 份示例（数组遍历与游标 / 对象、Set、模块全局环境）。
-- **区域并非所有语言都叫“堆 / 栈 / 元空间”**：查看器的三个区域由 adapter 在 `meta.regions` 中声明（标签、名称、列数、基准容量），**第三区按语义命名**：Java 是 `META 元空间`，Python 是 `GLOBAL 全局区`，C 是 `DATA 静态区`，JS 是 `GLOBAL 全局环境`；`static` 区域可省略（只需要 `stack` + `heap` 的运行时）。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
+- **内存模型完全由 adapter 驱动（不是固定三区）**：区域数量、顺序、`slot` 标识、标签、名称、配色、列数、基准容量和渲染类型全部由 adapter 在 `meta.regions` 中声明，查看器不再写死 `stack / heap / static` 或固定配色；没有区域数量/顺序限制、也不再强制补全 `stack` / `heap`（只声明 1 个或 4 个、换顺序、换配色均可）。当前四个 adapter 都声明了 3 个区域，但第三区语义不同：Java `META 元空间`、Python `GLOBAL 全局区`、C `DATA 静态区`、JS `GLOBAL 全局环境`。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
 
 ![内存板预览](docs/preview.svg)
 
@@ -23,7 +23,7 @@ JS：[数组遍历与游标](https://memviz.movtrue.com/preview-js-traverse.html
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**`meta.regions` 动态区域标签/列数/容量**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**完全由 `meta.regions` 驱动的动态区域数量/顺序/标签/配色/列数/容量/渲染类型**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
 - **已完成（基础版）**：Web 在线编程环境——`web/ide.html` 编辑器 + `server/server.mjs` 运行服务、Docker 沙箱（无网络 / 只读根 / 非 root / 资源与超时限制）、python + java 在线运行、编译/语法错误回显、运行结果内嵌查看器、`/s/<id>` 分享链接。
 - **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、把 C / JS 也接入在线沙箱；继续完善各 adapter（Python 生成器/异常栈、C calloc/realloc 与数组表达式、JS 闭包环境）。
 - **之后**：更多语言（C++ / Go / Rust 等）、更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
@@ -105,27 +105,39 @@ JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
 node scripts/verify.mjs                # 校验全部 15 份 trace / 预览（6 Java + 5 Python + 2 C + 2 JS）
 ```
 
-### 区域模型（`meta.regions`）
+### 区域模型（`meta.regions`：完全按语言内存模型动态渲染）
 
-并非所有语言都按 Java 的“堆 / 栈 / 元空间”划分。MemViz 的查看器只负责渲染，区域由 adapter 声明：
+并非所有语言都按 Java 的“堆 / 栈 / 元空间”划分。**查看器不预设任何区域**：渲染哪些区域、几个、什么顺序、叫什么、什么颜色、多宽、按什么方式展开，全部由 adapter 在 `meta.regions` 中声明。查看器提供三种渲染原语（`kind`）可以任意组合：
 
 ```jsonc
 "regions": [
-  { "slot": "stack",  "tag": "STACK", "name": "调用栈",   "cols": 3, "baseCells": 24 },
-  { "slot": "heap",   "tag": "HEAP",  "name": "堆",       "cols": 4, "baseCells": 32 },
-  { "slot": "static", "tag": "GLOBAL","name": "全局区",    "cols": 1, "baseCells": 8 }
+  { "slot": "regs",    "kind": "bindings", "tag": "REG",   "name": "寄存器 / 常量", "cols": 1, "baseCells": 4, "color": "#ff8a7a" },
+  { "slot": "call",    "kind": "frames",   "tag": "CALL",  "name": "调用栈",       "cols": 3, "baseCells": 16, "color": "#38bdf8" },
+  { "slot": "arena",   "kind": "objects",  "tag": "ARENA", "name": "对象区",       "cols": 4, "baseCells": 24 },
+  { "slot": "globals", "kind": "bindings", "tag": "GLOB",  "name": "全局表",       "cols": 1, "baseCells": 6, "color": "#f2b84b" }
 ]
 ```
 
-| adapter | 第一区 | 第二区 | 第三区（语义不同） |
-|---|---|---|---|
-| Java | `STACK` 线程栈 | `HEAP` 堆 · 对象与数组 | `META` **元空间**（静态字段 / 类元数据） |
-| Python | `STACK` 调用栈 · 函数帧 | `HEAP` 堆 · 对象与容器 | `GLOBAL` **全局区**（模块 globals） |
-| C | `STACK` 栈 · 栈帧与局部变量 | `HEAP` 堆 · malloc 块 | `DATA` **静态区**（.data / .bss 全局、静态、字符串常量） |
-| JavaScript | `STACK` 调用栈 · 函数帧 | `HEAP` 堆 · 对象 / 数组 / 函数 | `GLOBAL` **全局环境**（模块作用域） |
+| 字段 | 说明 |
+|---|---|
+| `slot` | 区域唯一标识（任意字符串，不限于 `stack` / `heap` / `static`）；用于从 `step.regions[slot]` 取数据 |
+| `kind` | 渲染原语：`frames`（调用栈帧容器，帧内放变量槽） / `objects`（对象、数组、字符串容器） / `bindings`（竖向排列的命名值，如全局、静态、寄存器） |
+| `tag` / `name` | 区域外框角标标签 / 名称（未给时按 `kind` 默认） |
+| `cols` / `baseCells` | 该区域占外层内存板的列宽权重与基准格数（帧头 / 数组头较宽时自动扩列） |
+| `color` | 可选十六进制颜色；区域边框、标题带、底色、格子染色全部由它生成（未给时按 `kind` 取默认色） |
 
-- 列数（`cols`）、基准容量（`baseCells`）、标签与名称都由 adapter 决定；`stack` / `heap` 必选，`static` 可省略（没有全局/静态区的运行时只画两个区域）。
-- 当前四个 adapter 恰好都有“调用栈 + 堆 + 全局/静态数据”三类教学桶，但**含义不同**：C 没有元空间，第三区是 `.data/.bss`；JS 的模块作用域不是 Metaspace；查看器不再写死 `META`。
+- **区域数量/顺序/颜色不限**：1 个、2 个、4 个或更多都可以，按 `regions` 数组顺序从左到右紧贴拼成同一块连续内存板；每个区域可单独声明颜色，查看器不再使用固定三色类名。
+- **不再强制 `stack` / `heap` / `static`**：声明了 `regions` 就严格按其渲染；只有完全缺少 `meta.regions` 的旧 trace 才回退到默认三区（`stack/heap/static`）；旧字段按 `kind` 映射（`frames`→`step.frames`、`objects`→`step.heap`、`bindings`→`step.statics`），新模型可用 `step.regions[slot]` 精确对应任意 `slot`（甚至可以有多个 `bindings` 区）。
+- **当前四个 adapter 的声明**（都是 3 个区域，但语义与取值不同）：
+
+| adapter | 区域 1 (`frames`) | 区域 2 (`objects`) | 区域 3 (`bindings`) |
+|---|---|---|---|
+| Java | `STACK` 线程栈（cols 3 / base 24） | `HEAP` 堆 · 对象与数组（4 / 32） | `META` **元空间**（1 / 8） |
+| Python | `STACK` 调用栈 · 函数帧（3 / 24） | `HEAP` 堆 · 对象与容器（4 / 32） | `GLOBAL` **全局区**（1 / 8） |
+| C | `STACK` 栈 · 栈帧与局部变量（3 / 24） | `HEAP` 堆 · malloc 块（4 / 32） | `DATA` **静态区**（1 / 8） |
+| JavaScript | `STACK` 调用栈 · 函数帧（3 / 24） | `HEAP` 堆 · 对象/数组/函数（4 / 32） | `GLOBAL` **全局环境**（1 / 8） |
+
+- 验证：除 15 份真实示例外，还构造了 **4 区（`REG` 寄存器 + `CALL` 栈 + `ARENA` 对象区 + `GLOB` 全局表，自定义顺序/颜色/列数，数据来自 `step.regions`）** 和 **2 区（无第三区）** 两类自定义内存模型 trace 实测：区域数量、顺序、配色、列宽、标签均按声明渲染，交互（悬停/连线/动画/游标）正常。
 
 - 产物：`out/trace-*.json` 是追踪结果（含 `meta.config` 实际 JVM 布局参数）；`out/preview-*.html` 是内嵌数据的自包含页面，直接双击打开。
 - `JVM_ARGS` 会同时传给被追踪 JVM 和配置探测（`-XX:+PrintFlagsFinal -version`），所以尺寸随真实开关变化。
@@ -167,10 +179,10 @@ node server/server.mjs
 
 ## 查看器交互（内存地图）
 
-- **一整块连续内存空间（8 列 × 8 行基准 = 64 格，纵向三区 3 + 4 + 1 列）**：三种颜色的外框**紧贴相邻**（STACK 蓝 / HEAP 青绿 / META 紫）把同一块内存板直接划成三个区域，没有列间空隙；区域标题嵌在各自彩色外框顶部，区域背景带连续网格底纹，数据按"**申请块（容器）包住自己的格子**"组织：
+- **一整块连续内存空间（区域按 `meta.regions` 声明的顺序和列宽紧贴相邻）**：以 Java 默认配置为例为 3 + 4 + 1 列 = 8 列 × 8 行 = 64 格，蓝 / 青绿 / 紫三色外框把同一块内存板直接划成三个区域，没有列间空隙；区域标题嵌在各自彩色外框顶部，区域背景带连续网格底纹，数据按"**申请块（容器）包住自己的格子**"组织：
   - **栈帧 = 一个蓝色容器框**：`STACK` 左侧 3 列蓝框，每个栈帧一个容器，里面依次是帧头格（跨 2 格：`帧 d · 栈顶 / 方法() / 行号 · 帧共 X 格`）和该帧的 `this` / 参数 / 局部变量槽格（变量就在所属栈帧框内）；帧从上到下排，压栈 = 新帧容器绿框落入栈底（`framePush`），弹栈 = 栈顶帧容器原位蓝色残影上移淡出（`回收栈帧 … · N 格 / XB`）。
   - **对象 / 数组 / 字符串 = 一个带颜色的容器框**：`HEAP` 中间 4 列青绿框（关闭指针压缩时自动 5 列），每个分配单元一个容器，里面是对象头 / 数组头格和字段格；**数组的元素格 `[0] [1] [2] …` 紧跟在数组头格下面、放在同一个数组容器框内**（按元素类型跨 1/2 格，行尾不够的地方在容器内换行）；对齐填充格也在容器内。新对象整框绿框落下（`heapIn`），不可达对象整框残影淡出。
-  - `META` 静态区：右侧 1 列紫框 × 8 行 = **8 格**；`static` 字段自上而下竖排，`long / double` 竖跨 2 行（`grid-row: span 2`）。
+  - **第三区（`bindings` 类型）**：Java 为 `META 元空间`（1 列紫框 × 8 行 = 8 格）；`static` 字段自上而下竖排，`long / double` 竖跨 2 行（`grid-row: span 2`）。其它语言改用各自声明的标签 / 颜色 / 容量（Python / JS 为 `GLOBAL` 全局区，C 为 `DATA` 静态区）。
   - 基准容量：栈 3×8=24 格、堆 4×8=32 格（压缩关 5×8=40 格）、静态 1×8=8 格，默认共 **64 格**；容器之外的空位渲染为虚线 `空闲` 格，容器最后一行未排满的余量留在容器框内空白（不计作空闲格）。数据超出基准按行自动扩容；每个区域标题的 pill 实时显示 `已用/容量 格 · 字节`。
 - **块大小由目标 JVM 的真实配置决定**（不是写死假设）：Java adapter 用与目标相同的 JVM 参数执行
   `java -XX:+PrintFlagsFinal -version`，把 `UseCompressedOops / UseCompressedClassPointers / ObjectAlignmentInBytes`
