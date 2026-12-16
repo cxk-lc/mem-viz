@@ -68,6 +68,17 @@ try {
   assert.equal((await r.json()).trace.steps.length, 19);
   ok('GET /api/traces/:id returns stored trace');
 
+  r = await fetch(base + '/api/run', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({language:'python',source:'n = 21\nprint("结果", n * 2)\n'}),
+  });
+  j = await r.json();
+  assert.equal(r.status,200,JSON.stringify(j));
+  created.push(j.id);
+  assert.equal(j.stdout,'结果 42');
+  assert.equal(j.steps,2);
+  ok('custom Python source produces its own output and trace');
+
   // Java goes through the same run endpoint (local: host JDK; docker: JDK image).
   if (hasDockerImage(DEFAULT_IMAGES.java)) {
     const javaSource = await readFile(path.join(ROOT, 'samples', 'ReferenceDemo.java'), 'utf8');
@@ -80,7 +91,16 @@ try {
     assert.equal(j.ok, true);
     assert.equal(j.steps, 16);
     created.push(j.id);
+    assert.match(j.stdout,/Jerry age=21 count=3 created=1/);
     ok('POST /api/run traces Java example (16 steps)');
+    r = await fetch(base + '/api/run', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({language:'java',source:'public class Main { public static void main(String[] args) { throw new RuntimeException("测试异常"); } }'}),
+    });
+    j = await r.json();
+    assert.equal(r.status,422,JSON.stringify(j));
+    assert.match(j.error,/测试异常/);
+    ok('Java runtime failure returns a readable error');
   } else {
     console.log('  skip Java run test (docker image missing: ' + DEFAULT_IMAGES.java + ')');
   }

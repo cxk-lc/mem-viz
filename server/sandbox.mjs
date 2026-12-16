@@ -7,7 +7,7 @@
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -97,10 +97,13 @@ async function collectResult(language, dir, res, started) {
   try { rawTrace = JSON.parse(await readFile(outPath(dir), 'utf8')); } catch {}
 
   if (res.spawnError === 'ENOENT') {
+    if (sandboxMode() === 'local') return { ok:false, durationMs, error:language==='java'
+      ? '未找到 JDK，请配置 JAVA_HOME 或将 javac、java 加入 PATH。'
+      : '未找到 Python，请通过 MEMVIZ_PYTHON 指定解释器。' };
     return { ok: false, durationMs, stdout: '', error: '找不到 docker 命令；请安装 Docker，或以 MEMVIZ_SANDBOX=local 仅在本机调试运行。' };
   }
   if (res.timedOut) {
-    return { ok: false, durationMs, stdout, error: '运行超时（超过 12 秒），已终止。检查是否有死循环或过大的输入。' };
+    return { ok: false, durationMs, stdout, error: '运行超时，已终止。请检查循环和输入大小。' };
   }
   if (res.code === 0 && rawTrace && rawTrace.steps) {
     const noise = /^(traced\s+\S+:\s+\d+\s+steps|steps=\d+)/;
@@ -129,10 +132,10 @@ export async function runAdapter({ language, source }) {
       await writeFile(path.join(dir, 'main.py'), source, { encoding: 'utf8', mode: 0o644 });
       let res;
       if (mode === 'local') {
-        res = await spawnCapture(process.env.MEMVIZ_PYTHON || 'python3', [
+        res = await spawnCapture(process.env.MEMVIZ_PYTHON || (process.platform==='win32'?'python':'python3'), [
           PY_ADAPTER, '--source', path.join(dir, 'main.py'), '--out', outPath(dir),
           '--max-steps', '400', '--timeout', '8',
-        ], { cwd: dir, timeoutMs: 12000 });
+        ], { cwd: dir, timeoutMs: 12000, env: { ...process.env, PYTHONIOENCODING:'utf-8' } });
       } else {
         const image = DEFAULT_IMAGES.python;
         res = await spawnCapture('docker', [
@@ -161,11 +164,17 @@ export async function runAdapter({ language, source }) {
       await writeFile(path.join(dir, cls + '.java'), source, { encoding: 'utf8', mode: 0o644 });
       let res;
       if (mode === 'local') {
-        const script = `set -e
-mkdir -p work/adapter
-javac --add-modules jdk.jdi -encoding UTF-8 -d work/adapter $(find "${JAVA_ADAPTER_SRC}" -name '*.java')
-java --add-modules jdk.jdi -cp work/adapter memviz.Tracer --source "${cls}.java" --out work/trace.json --max-steps 400`;
-        res = await spawnCapture('sh', ['-c', script], { cwd: dir, timeoutMs: 20000 });
+        const bin = cmd => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME,'bin',cmd) : cmd;
+        const sources = path.join(JAVA_ADAPTER_SRC,'memviz');
+        const files = (await readdir(sources)).filter(f=>f.endsWith('.java')).map(f=>path.join(sources,f));
+        const modules = ['--add-modules','jdk.jdi'];
+        res = await spawnCapture(bin('javac'), [...modules,'-encoding','UTF-8','-d','adapter',...files],
+          { cwd:dir, timeoutMs:12000 });
+        if (res.code===0) {
+          res = await spawnCapture(bin('java'), [...modules,'-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-Djava.io.tmpdir='+dir,
+            '-cp','adapter','memviz.Tracer','--source',cls+'.java','--out','trace.json','--max-steps','400'],
+            { cwd:dir, timeoutMs:20000 });
+        }
       } else {
         const image = DEFAULT_IMAGES.java;
         res = await spawnCapture('docker', [
@@ -186,13 +195,6 @@ java --add-modules jdk.jdi -cp /work/adapter memviz.Tracer --source /work/${cls}
           timeoutMs: 22000,
           onTimeout: async () => { await spawnCapture('docker', ['kill', name], { timeoutMs: 3000 }); },
         });
-      }
-      // local mode wrote the trace under work/trace.json; move it where collectResult looks
-      if (mode === 'local') {
-        try {
-          const localTrace = await readFile(path.join(dir, 'work', 'trace.json'), 'utf8');
-          await writeFile(outPath(dir), localTrace, 'utf8');
-        } catch {}
       }
       return await collectResult('java', dir, res, started);
     }
