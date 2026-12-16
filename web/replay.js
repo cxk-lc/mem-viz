@@ -6,7 +6,7 @@ const ide=document.body.dataset.page==='ide';
 const esc=escapeHTML;
 const btn=(id,action,label,extra='')=>`<button class="icon ${extra}" id="${id}" title="${label}" aria-label="${label}">${icon(action,19)}</button>`;
 const langName={python:'Python',java:'Java',javascript:'JavaScript',c:'C'};
-const state={trace:null,model:null,index:0,mode:'names',selected:null,offset:0,rate:1,timer:null,
+const state={trace:null,model:null,paging:null,index:0,mode:'names',selected:null,offset:0,rate:1,timer:null,
   revision:0,running:false,link:null,examples:[],language:'python',file:'',dirty:false};
 $('app').innerHTML=`
 <header class="bar">
@@ -42,7 +42,7 @@ $('app').innerHTML=`
           引用连线<input id="showWires" type="checkbox" role="switch" aria-controls="references" autocomplete="off">
         </label>
         <div id="modes" role="group" aria-label="显示模式">
-          ${[['names','变量'],['address','地址'],['bytes','字节']].map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}
+          ${[['names','变量'],['address','地址'],['bytes','字节'],['pages','分页']].map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}
         </div>
       </div>
     </div>
@@ -209,6 +209,7 @@ function seek(index,stop=false){
   state.index=Math.max(0,Math.min(numSteps()-1,index));
   if(state.selected && !current().lookup.has(state.selected))state.selected=null;
   state.offset=null;
+  if(state.mode==='pages')$('details').hidden=true;
   if(!ide)history.replaceState(null,'','#step='+state.index);
   render();
 }
@@ -263,7 +264,65 @@ function updateMarkup(element,markup){
   else element.replaceChildren();
   rendered.set(element,markup);
 }
+// ---- Paging mode: one cell = one byte, one page = meta.config.pageBytes bytes.
+// Pages are laid out in address order; the four segment pages plus any swapped
+// pages stay visible. A page shows its real byte cells, tinted by segment, with
+// swapped pages hatched. Faults / swaps / reuses are replayed deterministically.
+const SEG_LABEL={code:'代码段',data:'数据 / 全局段',heap:'堆',stack:'调用栈',mixed:'混合',free:'空闲'};
+function pageCell(cell, s){
+  const k=cell.kind;
+  const raw=cell.char!=null?Memory.byte(cell.char):(cell.bytes?.[0]!=null?Memory.byte(cell.bytes[0]):'··');
+  const changed=cell.hot;
+  const title=cell.label+' · '+hex(cell.addr)+' · 页内 +'+cell.pageOff+
+    (cell.value!=null?' · '+Memory.pretty(cell.value):'');
+  return `<span class="pcell ${k}${cell.head?' head':''}${cell.pad?' pad':''}${changed?' modified':''}" data-addr="${hex(cell.addr)}" title="${esc(title)}">${state.mode==='bytes'||state.mode==='pages'?esc(raw):''}</span>`;
+}
+function drawPages(s){
+  const pg=state.paging, st=pg?.pageStates[state.index];
+  grid.classList.add('pages');
+  if(!pg||!st){grid.replaceChildren();return}
+  const P=pg.pageBytes;
+  $('columns').innerHTML='';
+  updateMarkup($('rows'),'');
+  $('windowControls').hidden=true;
+  const maxCells=48; // show the first slice of each page's byte cells, address-ordered
+  // Show the full contiguous address range, including unmapped/free pages between segments.
+  const present=new Map(st.pages.map(p=>[p.no,p]));
+  const nos=present.size?Array.from({length:Math.max(...present.keys())-Math.min(...present.keys())+1},(_,k)=>Math.min(...present.keys())+k):[];
+  const pages=nos.map(no=>present.get(no)||{no,addr:pg.base+no*P,cells:[],used:0,segment:'free',resident:false,swapped:false});
+  let html='';
+  for(const p of pages){
+    const cells=p.cells.slice(0,maxCells);
+    const more=p.used>maxCells?'<span class="pmore">+'+(p.used-maxCells)+' B</span>':'';
+    const status=p.swapped?'<em class="pstat swap">已换出</em>':p.resident?'<em class="pstat res">驻留</em>':'<em class="pstat">未驻留</em>';
+    const touched=st.touched.has(p.no)?' touched':'';
+    const faulted=st.events.some(e=>e.type==='fault'&&e.no===p.no)?' fault':'';
+    html+=`<div class="ppage ${p.segment}${p.swapped?' swapped':''}${touched}${faulted}" data-page="${p.no}">
+      <div class="phead"><b>页 #${p.no}</b><span class="pseg ${p.segment}">${SEG_LABEL[p.segment]||p.segment}</span></div>
+      <div class="paddr">${hex(p.addr)} – ${hex(p.addr+P-1)} · ${p.used} / ${P} B</div>
+      <div class="pmeta">${status}<span class="psize">${fmtPagingBytes(P)} / 页</span></div>
+      <div class="pcells">${cells.length?cells.map(c=>pageCell(c,s)).join('')+more:'<span class="pmore">未映射 · 空闲虚拟地址</span>'}</div>
+    </div>`;
+  }
+  updateMarkup(grid,html);
+  const stt=st.stats;
+  updateMarkup($('stats'),`<span><i class="heap"></i>页大小 <small>${fmtPagingBytes(P)}</small></span>`
+    +`<span><i class="data"></i>物理页框 <small>${stt.frames}</small></span>`
+    +`<span><i class="stack"></i>驻留 <small>${stt.resident}</small></span>`);
+  updateMarkup($('used'),'<div class="meter">'
+    +`<i class="stack" style="width:${stt.resident/stt.frames*100}%"></i></div>`
+    +`虚拟页 <b>${pages.length}</b> · 缺页 <b>${stt.faults}</b> · 换出 <b>${stt.swaps}</b> · 换入 <b>${stt.swapins}</b> · 复用 <b>${stt.reuses}</b>`);
+  $('hint').textContent='每格 1 B · 每页 '+fmtPagingBytes(P)+' · 斜纹=换出 · 橙框=本步写入';
+}
+function fmtPagingBytes(n){
+  if(n>=1048576)return (n/1048576).toFixed(n%1048576?1:0)+' MB';
+  if(n>=1024)return (n/1024).toFixed(n%1024?1:0)+' KB';
+  return n+' B';
+}
+
 function drawGrid(s){
+  if(state.mode==='pages'){drawPages(s);return}
+  grid.classList.remove('pages');
   const columns=narrow.matches?8:16, W=columns*12;
   if($('columns').childElementCount!==columns)
     $('columns').innerHTML=Array.from({length:columns},(_,i)=>'<span>+'+i.toString(16).toUpperCase()+'</span>').join('');
@@ -636,7 +695,36 @@ function inspect(part) {
   if(opening)$('close').focus();
   if(stacked.matches)$('details').scrollIntoView({block:'start'});
 }
+function showPageCell(addr){
+  const pg=state.paging,st=pg?.pageStates[state.index];
+  if(!st)return;
+  let found=null,page=null;
+  for(const p of st.pages){for(const c of p.cells){if(hex(c.addr)===addr){found=c;page=p;break}}if(found)break}
+  if(!found)return;
+  pause();
+  const status=page.swapped?'已换出（页框不足，被 LRU 淘汰到磁盘）':page.resident?'驻留物理页框':'未驻留';
+  updateMarkup($('detail'),`
+    <div class="row"><div class="cube ${found.kind==='stack'?'stack':found.kind==='heap'?'heap':'data'}">${icon('heap',24)}</div><div>
+    <strong>${esc(found.label)}</strong><small>${hex(found.addr)}</small></div></div>
+    <div class="bar allocation"><b>${SEG_LABEL[page.segment]||page.segment}</b><b>1 B</b></div>
+    <div class="info">
+      <p><span>虚拟页</span><b>#${page.no}</b></p>
+      <p><span>页内偏移</span><b>+${found.pageOff} B</b></p>
+      <p><span>页大小</span><b>${fmtPagingBytes(pg.pageBytes)}（OS 页）</b></p>
+      <p><span>页状态</span><b>${status}</b></p>
+      ${found.value!=null?`<p><span>存放值</span><b>${esc(Memory.pretty(found.value))}${found.value.type?' · '+esc(found.value.type):''}</b></p>`:''}
+      ${found.char!=null?`<p><span>字节</span><b>0x${Memory.byte(found.char)}</b></p>`:''}
+    </div>
+    <p class="muted">格 = 1 字节（最小寻址单位）；页 = ${fmtPagingBytes(pg.pageBytes)}，由操作系统探测。地址与缺页 / 换出为教学模拟。</p>`);
+  $('details').hidden=false;
+  if(stacked.matches)$('details').scrollIntoView({block:'start'});
+}
 $('bytes').onclick=e=>{
+  if(state.mode==='pages'){
+    const cell=e.target.closest('[data-addr]');
+    if(cell)showPageCell(cell.dataset.addr);
+    return;
+  }
   const cell=e.target.closest('[data-offset]');
   if(!cell)return;
   const offset=Number(cell.dataset.offset),s=current();
@@ -711,7 +799,7 @@ function clearTrace(text){
   arrows.replaceChildren();
   updateMarkup(outside,'');
   grid.replaceChildren();
-  Object.assign(state,{model:null,trace:null,selected:null,index:0,offset:null,link:null});
+  Object.assign(state,{model:null,paging:null,trace:null,selected:null,index:0,offset:null,link:null});
   $('ticks').replaceChildren();
   $('empty').textContent=text;
   $('details').hidden=true;
@@ -719,11 +807,13 @@ function clearTrace(text){
 }
 function loadTrace(trace,index=0,link=null) {
   const model=Memory.create(trace);
+  let paging=null;
+  try{paging=Paging.create(trace)}catch{}
   colors.data=model.meta.language==='python'?'全局区':model.meta.language==='javascript'?'全局环境':'静态区';
   routeSignature=undefined;
   state.referenceColors=referenceColors(model.states);
   pause();
-  Object.assign(state,{trace,model,selected:null,link,offset:null,dirty:false,
+  Object.assign(state,{trace,model,paging,selected:null,link,offset:null,dirty:false,
     index:Math.min(Math.max(0,index),trace.steps.length-1)});
   const m=model.meta,language=m.language;
   if(!ide) {

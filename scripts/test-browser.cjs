@@ -35,7 +35,7 @@ async function test(){
     await page.click('#next');
     assert.equal(await page.textContent('#step'),'2');
     assert.deepEqual(await page.locator('[data-mode]').evaluateAll(nodes=>nodes.map(n=>n.dataset.mode)),
-      ['names','address','bytes']);
+      ['names','address','bytes','pages']);
     assert.equal(await page.locator('#pages,#page-template').count(),0);
     const model=require('../web/memory.js').create(require('../out/trace.json'));
     const index=model.states.findIndex(s=>s.parts.some(p=>p.hot && p.label==='age' && p.value?.value==='21'));
@@ -77,8 +77,22 @@ async function test(){
     await page.waitForFunction(()=>document.querySelectorAll('#bytes .cell').length===192);
     await page.uncheck('#showWires');
     assert.equal(await page.locator('#wires .wire:visible').count(),0);
+    // Paging mode: one byte cell, pages sized by the trace's real OS page size.
+    await page.click('[data-mode=pages]');
+    const ppages=await page.locator('#bytes .ppage').count();
+    assert(ppages>=4,'paging mode renders segment pages');
+    assert.equal(await page.locator('#bytes.ppages').count(),1);
+    assert.equal(await page.locator('#bytes .ppage .pcell').first().count(),1,'byte cells render');
+    const segText=await page.locator('#bytes .ppage .pseg').allTextContents();
+    for(const seg of ['代码段','堆','调用栈'])assert(segText.some(t=>t.includes(seg)),'missing segment '+seg);
+    const status=await page.textContent('#used');
+    assert(/缺页\s*\d+/.test(status)&&/换出\s*\d+/.test(status),'fault/swap counters shown');
+    await page.locator('#bytes .ppage .pcell').first().click();
+    assert.equal(await page.getAttribute('#details','hidden'),null,'byte cell opens details');
+    await page.click('[data-mode=names]');
+    assert.equal(await page.locator('#bytes.ppages').count(),0,'leaving paging mode restores byte grid');
     assert.deepEqual(errors,[]);
-    console.log('OK: offline viewer keeps three modes, reference switch, alias hover and theme changes');
+    console.log('OK: offline viewer keeps four modes, reference switch, alias hover, paging and theme changes');
 
     const template=readFileSync(resolve(__dirname,'../viewer/pages.html'),'utf8');
     for(const withHeap of [false,true]){

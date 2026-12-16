@@ -450,6 +450,64 @@ summary::-webkit-details-marker {display:none}
 @media (max-width:860px) {
   .timeline {padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
 }
+/* ---- Paging mode: virtual pages, one byte cell each ---- */
+#bytes.pages {display:flex;flex-direction:column;gap:14px;padding:4px 2px 10px}
+.ppage {
+  --pcol:#8a94a7; border:1px solid color-mix(in srgb,var(--pcol) 55%,#c9d3e2);
+  border-left:4px solid var(--pcol); border-radius:10px; padding:10px 12px 12px;
+  background:color-mix(in srgb,var(--pcol) 6%,#fff); position:relative;
+}
+.ppage.code {--pcol:#7d8aa3}
+.ppage.data {--pcol:#a78bfa}
+.ppage.heap {--pcol:#35b8a6}
+.ppage.stack {--pcol:#5b9dff}
+.ppage.mixed {--pcol:#f2b84b}
+.ppage.free {--pcol:#b9c2d0}
+.ppage.touched {box-shadow:0 0 0 2px color-mix(in srgb,var(--pcol) 45%,transparent)}
+.ppage.fault::after {
+  content:"缺页"; position:absolute; top:-9px; right:10px; font-size:11px; font-weight:700;
+  color:#fff; background:var(--orange,#ef650e); padding:1px 8px; border-radius:9px;
+}
+.ppage.swapped::after {
+  content:"换出"; background:#8a94a7;
+}
+.phead {display:flex;align-items:center;gap:10px;margin-bottom:3px}
+.phead b {font:700 15px var(--mono)}
+.pseg {font-size:12px;font-weight:700;color:var(--pcol);padding:1px 8px;border-radius:6px;background:color-mix(in srgb,var(--pcol) 14%,#fff)}
+.paddr {font:500 12px var(--mono);color:var(--muted)}
+.pmeta {display:flex;align-items:center;gap:12px;margin:6px 0 8px;font-size:12px}
+.pstat {font-style:normal;font-weight:700;padding:1px 7px;border-radius:6px;background:#e9edf4;color:#6b7688}
+.pstat.res {background:color-mix(in srgb,#45c97c 18%,#fff);color:#1c7a45}
+.pstat.swap {background:#e4e8ef;color:#5f6a7b}
+.psize {color:var(--muted)}
+.pcells {display:flex;flex-wrap:wrap;gap:2px}
+.pcell {
+  display:grid;place-items:center;min-width:22px;height:22px;padding:0 2px;
+  font:600 11px var(--mono);border-radius:3px;
+  background:color-mix(in srgb,var(--pcol) 16%,#fff);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pcol) 38%,transparent);
+  cursor:pointer;
+}
+.pcell.head {background:color-mix(in srgb,var(--pcol) 34%,#fff);font-weight:800}
+.pcell.pad {opacity:.45}
+.pcell.modified {background:#ffaf55;color:#391b00;box-shadow:inset 0 0 0 2px var(--orange,#ef650e)}
+.pcell:hover {outline:2px solid #275ff0;outline-offset:1px}
+.pmore {align-self:center;font-size:11px;color:var(--muted);padding-left:6px}
+/* hatched overlay marks a swapped-out page: its bytes are on disk, not in a frame */
+.ppage.swapped .pcells {position:relative}
+.ppage.swapped .pcell {
+  background:repeating-linear-gradient(135deg,#c9d1dc 0 4px,#eef1f5 4px 8px);
+  color:#7b8698;box-shadow:inset 0 0 0 1px #b4bdca;
+}
+.ppage.swapped .pcell.modified {background:repeating-linear-gradient(135deg,#f0b070 0 4px,#ffd7a8 4px 8px);color:#7a3d05}
+#detail .info {display:grid;gap:2px;margin:12px 0}
+#detail .info p {display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+#detail .info span {color:var(--muted)}
+#detail .info b {font-family:var(--mono);font-size:13px;text-align:right}
+[data-theme=hardware] .ppage {background:linear-gradient(160deg,#ffffff0c,transparent),color-mix(in srgb,var(--pcol) 12%,#263542);border-color:color-mix(in srgb,var(--pcol) 60%,#0b1620);color:#e7edf6}
+[data-theme=hardware] .pcell {background:color-mix(in srgb,var(--pcol) 26%,#162430);color:#e7edf6;box-shadow:inset 0 1px #ffffff2b,0 1px 2px #0007}
+[data-theme=hardware] .paddr,[data-theme=hardware] .psize,[data-theme=hardware] .pmore,[data-theme=hardware] #detail .info span {color:#aab6c6}
+
 @media (forced-colors:active) {
   #code {color:CanvasText;caret-color:CanvasText}
   #highlight {visibility:hidden}
