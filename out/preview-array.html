@@ -9,6 +9,8 @@
     --bg: #0b0e14; --panel: #151a23; --panel2: #1b2230; --line: #273042;
     --text: #e7ebf3; --muted: #8a94a7; --accent: #5b9dff; --teal: #35b8a6;
     --amber: #f2b84b; --green: #45c97c; --red: #ec6a5e; --purple: #a78bfa;
+    /* one real OS-page cell in the shared memory grid */
+    --cw: 56px; --ch: 34px; --cg: 4px; --head-h: 26px;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -89,82 +91,58 @@
     position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
     user-select: none; -webkit-user-select: none;
     background-color: #090d14;
-    /* the infinite canvas is tiled with memory blocks (not an empty backdrop) */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='34' viewBox='0 0 56 34'%3E%3Crect x='2' y='2' width='52' height='30' rx='7' fill='rgba(120,145,190,0.028)' stroke='rgba(120,145,190,0.12)'/%3E%3C/svg%3E");
-    background-size: 56px 34px;
+    /* no decorative fake cells: every visible cell is a real .pagecell in #mem */
   }
   .canvas-stage.dragging { cursor: grabbing; }
   .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  /* ONE shared page-cell grid: columns are page cells, rows are page cells.
+     Region frames and headers are grid overlays; every visible block is a real cell. */
   .board {
-    --ch: 58px; --cg: 4px;
-    position: relative; display: grid; grid-template-columns: 3fr 4fr 1fr;
-    gap: 0; align-items: start; min-width: 0;
+    position: relative; display: grid; width: max-content; min-width: 0;
+    column-gap: var(--cg); row-gap: var(--cg); align-items: stretch;
     background: transparent;
   }
-  /* colored outer frames partition the space; each frame's height = its own occupied cell rows */
-  .zone {
-    min-width: 0; position: relative; display: flex; flex-direction: column; align-self: start;
+  .zone { display: contents; }
+  .zone-frame {
+    position: relative; grid-row: 1 / span 2; z-index: 0; pointer-events: none;
     border: 1.5px solid var(--zc); background: var(--zbg);
   }
-  .zone:first-of-type { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
-  .zone:last-of-type  { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+  .zone-frame.first { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+  .zone-frame.last  { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+  .zone.freezone .zone-frame { border-style: dashed; background: rgba(16, 21, 31, .72); }
   /* slim header: only the professional region name (stats live in the tooltip / status chip) */
   .zone-head {
+    grid-row: 1; z-index: 3; align-self: start;
     display: flex; flex-direction: row; align-items: center; gap: 5px;
-    height: 26px; flex: none; padding: 0 7px;
+    height: var(--head-h); padding: 0 7px;
     background: var(--zhead); border-bottom: 1px solid color-mix(in srgb, var(--zc) 65%, transparent);
     overflow: hidden;
   }
   .zone-head::before {
     content: ''; width: 6px; height: 6px; border-radius: 2px; flex: none; background: var(--ztext);
   }
-  .zone:first-of-type .zone-head { border-top-left-radius: 8.5px; }
-  .zone:last-of-type  .zone-head { border-top-right-radius: 8.5px; }
+  .zone-frame.first + .zone-head { border-top-left-radius: 8.5px; }
+  .zone-frame.last + .zone-head  { border-top-right-radius: 8.5px; }
   .zname { font-size: 11.5px; color: #e7edf8; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .01em; }
-  .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; flex: none; padding: 4px; }
-  /* unallocated memory blocks: same cell size / grid as allocated cells */
-  .zone.freezone { border-style: dashed; background: rgba(16, 21, 31, .72); }
-  .free-body { display: flex; flex-direction: column; padding: 4px; }
-  .free-grid {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--cg); align-content: start;
-  }
-  .fblock { height: var(--ch); }
-  .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0; }
-  .staticgrid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; flex: none; padding: 4px; }
+  /* body/stat containers are retained for metadata only; actual cells are direct board children */
+  .zone-body, .free-body, .free-grid, .staticgrid { display: none; }
 
-  /* allocation containers: a stack frame holds its own variable cells; an object / array holds its own field / element cells */
-  .alloc {
-    position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--cg);
-    padding: 3px; border: 1px solid var(--line); border-radius: 8px;
-    background: rgba(13, 19, 30, .55);
-  }
-  .alloc > .cellblk {
-    flex: none; height: var(--ch); min-height: var(--ch);
-    width: calc((100% - (var(--cols) - 1) * var(--cg)) / var(--cols) * var(--span, 1) + (var(--span, 1) - 1) * var(--cg));
-  }
-  .alloc.frame-alloc { border-color: color-mix(in srgb, var(--zc) 32%, #2b384c); background: color-mix(in srgb, var(--zc) 5%, transparent); }
-  .alloc.frame-alloc.cur { border-color: color-mix(in srgb, var(--zc) 62%, #ffffff); background: color-mix(in srgb, var(--zc) 8%, transparent); }
-  .alloc.heap-alloc {
-    border-color: color-mix(in srgb, var(--oc, #35b8a6) 40%, #2b384c);
-    background: rgba(15, 32, 34, .48); border-left: 3px solid var(--oc, var(--teal));
-  }
-  .alloc.nf { border-color: var(--green); animation: framePush .34s cubic-bezier(.2, .8, .3, 1); }
-  .alloc.nf > .fhead { border-color: rgba(69, 201, 124, .78); background: rgba(43, 110, 90, .35); }
-  .alloc.heap-alloc.is-new { border-color: var(--green); box-shadow: 0 0 0 1px rgba(69, 201, 124, .32); animation: heapIn .38s cubic-bezier(.26, .8, .32, 1); }
-  .alloc.hl { outline: 2px solid var(--oc, #bcd4ff); outline-offset: 2px; z-index: 6; }
+  /* Legacy grouping containers are no longer laid out; their metadata is baked into real cells. */
+  .alloc { display: none; }
   .chip.ref.hl { outline: 2px solid var(--oc, #5b9dff); outline-offset: 2px; }
 
   .edges { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; overflow: visible; }
 
-  /* ---------- one memory cell ---------- */
+  /* ---------- one real page cell in the shared grid ---------- */
   .cellblk {
-    position: relative; min-width: 0; padding: 3px 5px 4px;
+    position: relative; z-index: 1; min-width: 0; width: auto; height: var(--ch); min-height: var(--ch);
+    padding: 3px 5px 4px;
     background: #101824; border: 1px solid #2b384c; border-radius: 6px;
     display: flex; flex-direction: column; justify-content: center; gap: 1px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     overflow: hidden;
   }
+  .pagecell { cursor: pointer; }
   .cellblk .cut { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
   .cellblk .cut-h { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
 
@@ -173,7 +151,6 @@
   .cellblk.free { align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em; }
   .cellblk.rz.free { background: color-mix(in srgb, var(--zc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--zc) 44%, transparent); color: color-mix(in srgb, var(--zc) 55%, #cdd7e8); }
   .cellblk.free span { pointer-events: none; }
-  .cellblk { cursor: pointer; }
   .cellblk.sel { outline: 2px solid #eaf1ff; outline-offset: 2px; z-index: 7; }
   .cell-inspector {
     position: absolute; right: 14px; bottom: 14px; z-index: 30; width: 312px;
@@ -322,6 +299,7 @@
         <button class="ci-close" id="ciClose" title="关闭">×</button></div>
       <div class="ci-row"><span class="ci-k">存放内容</span><span class="ci-v" id="ciContent">–</span></div>
       <div class="ci-row"><span class="ci-k">格子大小</span><span class="ci-v" id="ciSize">–</span></div>
+      <div class="ci-row"><span class="ci-k">页序号</span><span class="ci-v" id="ciAddr">–</span></div>
       <div class="ci-row"><span class="ci-k">所在区域</span><span class="ci-v" id="ciRegion">–</span></div>
       <div class="ci-note" id="ciNote"></div>
     </div>
@@ -374,7 +352,11 @@
   var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null, memory: null };
   var view = { x: 0, y: 0, scale: 1 };
   var MIN_SCALE = 0.08, MAX_SCALE = 4;
-  var BOARD_WORLD_WIDTH = 1120, FREE_COLS = 4;
+  // One page cell has a fixed world-space size. Region widths are integer counts of these cells,
+  // so the SVG-free background is replaced by a real, clickable page-cell grid.
+  var CELL_W = 56, CELL_H = 34, CELL_GAP = 4, HEAD_H = 26, FREE_COLS = 4;
+  var renderSink = null;
+  function pushRenderCell(desc) { if (renderSink) renderSink.push(desc); }
 
   function inferKind(g) {
     if (g.kind === 'frames' || g.kind === 'objects' || g.kind === 'bindings') return g.kind;
@@ -435,44 +417,60 @@
     state.regions = normalizeRegions(meta);
     var C = readConfig(meta);
     var mem = $('mem');
-    var svg = $('edges');
     mem.innerHTML = '';
-    var cols = [];
-    state.regions.forEach(function (r, idx) {
-      r.cols = effectiveCols(r, C);
-      cols.push(r.cols + 'fr');
+    state.regionLayout = [];
+    var startCol = 0;
+    var lastIdx = state.regions.length - 1;
+
+    function addZone(cls, slot, kind, color, name, statIdx, colStart, colSpan) {
       var sec = document.createElement('section');
-      sec.className = 'zone';
-      sec.setAttribute('data-region', r.slot);
-      sec.setAttribute('data-kind', r.kind);
-      sec.setAttribute('style', regionStyle(r.color));
+      sec.className = 'zone ' + cls;
+      if (slot) sec.setAttribute('data-region', slot);
+      if (kind) sec.setAttribute('data-kind', kind);
+      if (cls.indexOf('freezone') >= 0) sec.setAttribute('data-freezone', '1');
+      sec.setAttribute('style', regionStyle(color));
+      sec.style.display = 'contents';
+      var frameCls = 'zone-frame' + (cls.indexOf('first') >= 0 ? ' first' : '') + (cls.indexOf('last') >= 0 ? ' last' : '');
+      var frame = document.createElement('div');
+      frame.className = frameCls;
+      frame.style.gridColumn = (colStart + 1) + ' / span ' + colSpan;
       var head = document.createElement('header');
       head.className = 'zone-head';
+      head.style.gridColumn = (colStart + 1) + ' / span ' + colSpan;
       // slim header shows only the professional region name; stats stay in tooltip
-      head.innerHTML = '<span class="zname" title="' + esc(r.name) + '">' + esc(r.name) + '</span>'
-        + '<span class="pill" data-stat-index="' + idx + '" hidden>–</span>';
+      head.innerHTML = '<span class="zname" title="' + esc(name) + '">' + esc(name) + '</span>'
+        + (statIdx !== null ? '<span class="pill" data-stat-index="' + statIdx + '" hidden>–</span>' : '');
       var body = document.createElement('div');
-      body.className = r.kind === 'bindings' ? 'staticgrid' : 'zone-body';
-      body.setAttribute('data-body-index', String(idx));
+      body.className = 'zone-body';
+      if (statIdx !== null) body.setAttribute('data-body-index', String(statIdx));
+      sec.appendChild(frame);
       sec.appendChild(head);
       sec.appendChild(body);
       mem.appendChild(sec);
-    });
-    var hasFree = Number(state.peakCells) > 0;
-    if (hasFree) {
-      cols.push(FREE_COLS + 'fr');
-      var fz = document.createElement('section');
-      fz.className = 'zone freezone';
-      fz.setAttribute('data-freezone', '1');
-      fz.setAttribute('style', regionStyle('#8a94a7'));
-      fz.innerHTML = '<header class="zone-head">'
-        + '<span class="zname" title="空闲内存：本次运行峰值分配中尚未使用的内存页">空闲内存</span></header>'
-        + '<div class="free-body"><div class="free-grid" id="freeGrid"></div></div>';
-      mem.appendChild(fz);
+      return { frame: frame, head: head, body: body };
     }
-    mem.style.width = BOARD_WORLD_WIDTH + 'px';
-    mem.style.gridTemplateColumns = cols.length ? cols.join(' ') : '1fr';
-    if (svg) mem.appendChild(svg);
+
+    state.regions.forEach(function (r, idx) {
+      r.cols = effectiveCols(r, C);
+      state.regionLayout.push({
+        slot: r.slot, name: r.name, cols: r.cols, startCol: startCol, free: false
+      });
+      var cls = 'region' + (idx === 0 ? ' first' : '') + (idx === lastIdx ? ' last' : '');
+      addZone(cls, r.slot, r.kind, r.color, r.name, idx, startCol, r.cols);
+      startCol += r.cols;
+    });
+
+    state.freeLayout = { name: '空闲内存', cols: FREE_COLS, startCol: startCol, free: true };
+    addZone('freezone last', null, null, '#8a94a7', '空闲内存', null, startCol, FREE_COLS);
+
+    // Fixed page-cell columns: the whole board is ONE grid, not independent flex zones.
+    mem.style.width = '';
+    mem.style.gridTemplateColumns = 'repeat(' + (startCol + FREE_COLS) + ', var(--cw))';
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('id', 'edges');
+    svg.setAttribute('class', 'edges');
+    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    mem.appendChild(svg);
   }
 
   // Runtime-reported maximum memory envelope + number formatting for the free zone.
@@ -508,8 +506,6 @@
     var world = $('world'), stageEl = $('stage');
     if (!world || !stageEl) return;
     world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
-    stageEl.style.backgroundSize = (56 * view.scale) + 'px ' + (34 * view.scale) + 'px';
-    stageEl.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
     if ($('zoomVal')) $('zoomVal').textContent = Math.round(view.scale * 100) + '%';
     if (state.showLines) requestAnimationFrame(drawLines);
   }
@@ -519,11 +515,12 @@
     if (!mem || !stageEl || mem.hidden) return;
     var w = mem.offsetWidth, h = mem.offsetHeight;
     if (!includeFree) {
-      var fz = mem.querySelector('.freezone');
-      if (fz) {
-        w = fz.offsetLeft;
+      // With display:contents zones, the grid frames carry the real geometry.
+      var fzFrame = mem.querySelector('.freezone .zone-frame');
+      if (fzFrame) {
+        w = fzFrame.offsetLeft;
         var usedH = 0;
-        mem.querySelectorAll('.zone:not(.freezone)').forEach(function (z) {
+        mem.querySelectorAll('.zone:not(.freezone) .zone-frame').forEach(function (z) {
           usedH = Math.max(usedH, z.offsetHeight);
         });
         if (usedH) h = usedH;
@@ -688,32 +685,41 @@
     return h;
   }
 
-  // horizontal cells (inside a stack-frame or heap container): --span = occupied cell count
+  // horizontal cells: --span records how many page cells this value occupies.
+  // The descriptor is collected so the real grid can place it at an exact row / column.
   function blockHtml(cls, span, attrs, inner, extraStyle) {
     var st = ['--span:' + span];
     if (extraStyle) st.push(extraStyle);
+    var cutsHtml = cuts(span);
+    pushRenderCell({ cls: cls, span: span, attrs: attrs || '', inner: cutsHtml + inner, style: st.join('; ') });
     return '<div class="cellblk ' + cls + '"'
       + ' style="' + st.join('; ') + '"'
-      + (attrs ? ' ' + attrs : '') + '>' + cuts(span) + inner + '</div>';
+      + (attrs ? ' ' + attrs : '') + '>' + cutsHtml + inner + '</div>';
   }
 
-  // vertical blocks (static zone, 1 column wide): span rows
+  // vertical blocks (bindings zone, 1 column wide): span rows.
   function blockHtmlV(cls, span, attrs, inner, extraStyle) {
     var st = [];
     if (span > 1) st.push('grid-row: span ' + span);
     if (extraStyle) st.push(extraStyle);
+    var cutsHtml = cutsV(span);
+    pushRenderCell({ cls: cls, span: span, attrs: attrs || '', inner: cutsHtml + inner, style: st.join('; ') });
     return '<div class="cellblk ' + cls + '"'
       + (st.length ? ' style="' + st.join('; ') + '"' : '')
-      + (attrs ? ' ' + attrs : '') + '>' + cutsV(span) + inner + '</div>';
+      + (attrs ? ' ' + attrs : '') + '>' + cutsHtml + inner + '</div>';
   }
 
   function freeBlk(region) {
-    return '<div class="cellblk free ' + region + '" ' + cellMeta('空闲格', '未存储数据（空闲）', 'free', 1) + '><span>空闲</span></div>';
+    var attrs = cellMeta('空闲内存页', '未存储数据（空闲）', 'free-page', 1);
+    pushRenderCell({ cls: 'free ' + region, span: 1, attrs: attrs, inner: '<span>空闲</span>', style: '', free: true });
+    return '<div class="cellblk free ' + region + '" ' + attrs + '><span>空闲</span></div>';
   }
 
   function padBlk(region) {
     var inner = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 ' + unitLabel() + '</div>';
-    return '<div class="cellblk pad ' + region + '" ' + cellMeta('对齐填充', '为了对齐边界而填充的空白格', 'padding', 1) + '>' + inner + '</div>';
+    var attrs = cellMeta('对齐填充', '为了对齐边界而填充的空白格', 'padding', 1);
+    pushRenderCell({ cls: 'pad ' + region, span: 1, attrs: attrs, inner: inner, style: '', pad: true });
+    return '<div class="cellblk pad ' + region + '" ' + attrs + '>' + inner + '</div>';
   }
 
   function repeatFree(n, region) {
@@ -897,6 +903,7 @@
       var fpos = '帧 ' + depth + (idx === 0 ? ' · 栈顶' : '');
       var fname = (f.method === '<init>' ? f['class'] + '.<init>' : f.method) + '()';
       var nf = hasCall && idx === 0;
+      var frameAttrs = 'data-frame="' + idx + '" ';
       var slotSum = 0;
       var slotHtml = (f.locals || []).map(function (l, li) {
         var span = valSpan(l.value);
@@ -909,7 +916,7 @@
           + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
           + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
           + '<div class="b-val">' + valHtml(l.value) + '</div>';
-        var lAttrs = 'data-slot="local-' + idx + '-' + esc(l.name) + '" '
+        var lAttrs = frameAttrs + 'data-slot="local-' + idx + '-' + esc(l.name) + '" '
           + cellMeta('变量 · ' + l.name, valTypeLabel(l.value) + ' = ' + shortVal(l.value), 'local', span);
         return blockHtml(cls, span, lAttrs, inner);
       });
@@ -918,7 +925,7 @@
       var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + cellsText(C.frameHeaderCells) + '</span></div>'
         + '<div class="b-main">' + esc(fname) + '</div>'
         + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + cellsText(frameCells) + '</div>';
-      var headAttrs = cellMeta('栈帧头 · ' + fname, '方法 ' + f.method + '，源码第 ' + f.line + ' 行；局部变量 ' + (f.locals || []).length + ' 个', 'frame-head', C.frameHeaderCells);
+      var headAttrs = frameAttrs + cellMeta('栈帧头 · ' + fname, '方法 ' + f.method + '，源码第 ' + f.line + ' 行；局部变量 ' + (f.locals || []).length + ' 个', 'frame-head', C.frameHeaderCells);
       var headCell = blockHtml('rz fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, headAttrs, headInner);
       html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
         + headCell + slotHtml.join('') + '</div>';
@@ -953,8 +960,9 @@
       var items = [];
       var used = 0;
       var pos = '块 ' + ((state.order.get(oid) || 0) + 1);
+      var oidAttrs = 'data-oid="' + esc(oid) + '" ';
       function pushBlk(span, cls, attrs, inner) {
-        items.push(blockHtml('rz ' + cls, span, attrs, inner));
+        items.push(blockHtml('rz ' + cls, span, oidAttrs + (attrs || ''), inner));
       }
       function pushPads(n) {
         for (var p = 0; p < n; p++) {
@@ -1067,6 +1075,9 @@
         + cellMeta('绑定项 · ' + key, valTypeLabel(val) + ' = ' + shortVal(val), 'binding', span);
       html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, bAttrs, inner);
     });
+    // fill to a whole page-cell row so every visible cell is real and clickable
+    var bindingRows = Math.max(1, Math.ceil(used / Math.max(1, region.cols)));
+    html += repeatFree(bindingRows * Math.max(1, region.cols) - used, 'rz');
     body.innerHTML = html;
     if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' ' + unitLabel() + ' · ' + fmtBytes(used * cell());
     return used;
@@ -1077,15 +1088,8 @@
     var used = Math.max(0, Math.min(usedCells, peak));
     var free = Math.max(0, peak - used);
     var u = unitLabel();
-    if ($('freeGrid')) {
-      var html = '';
-      for (var i = 0; i < free; i++) {
-        html += '<div class="cellblk rz free fblock" '
-          + cellMeta('空闲内存 · 第 ' + (i + 1) + ' 个空闲' + u, '未存储数据（空闲' + u + '）', 'free-page', 1)
-          + '><span>空闲</span></div>';
-      }
-      $('freeGrid').innerHTML = html;
-    }
+    // Free page cells themselves are rendered into the shared grid by render();
+    // this function only keeps the status chip / tooltip in sync.
     var status = $('memStatus');
     if (status) {
       status.hidden = false;
@@ -1098,7 +1102,7 @@
       if (state.memory) {
         tip += '\n运行时最大内存上限：' + fmtBytes(state.memory.maxBytes) + '（' + state.memory.source + '）';
       }
-      tip += '\n画布容量取本次运行期间系统实际分配页数的峰值（' + peak + ' ' + u + '）；点击任意格子可查看存放内容与格子大小。';
+      tip += '\n所有格子共享同一页格坐标系：区域按页格数占用列宽，未使用的页格保留为空闲格。点击任意格子可查看页序号、存放内容与格子大小。';
       status.title = tip;
     }
     var fz = document.querySelector('#mem .freezone');
@@ -1129,12 +1133,53 @@
     var cellBytes = cell();
     $('ciSize').textContent = cellsText(span) + ' = ' + fmtBytes(span * cellBytes)
       + (span > 1 ? '（' + span + ' × ' + fmtBytes(cellBytes) + '）' : '');
-    $('ciRegion').textContent = zoneName || '—';
+    $('ciAddr').textContent = '#' + (el.getAttribute('data-cell-page') || '?')
+      + ' · ' + (el.getAttribute('data-cell-coord') || '坐标未知');
+    $('ciRegion').textContent = zoneName || el.getAttribute('data-cell-region') || '—';
     var c = cfg();
     $('ciNote').textContent = c.pageBytes
       ? '单个格子 = 操作系统内存管理最小单位（内存页）' + c.pageBytes + ' B（' + fmtBytes(c.pageBytes) + '）；格子内展示它实际存放的槽 / 字段 / 元素。'
       : '单个格子大小由 meta.config.cellBytes 决定：' + fmtBytes(cellBytes) + '。';
     box.hidden = false;
+  }
+
+  // ---------------------------------------------------------------- real page-cell grid placement
+
+  function totalGridCols() {
+    return state.freeLayout ? (state.freeLayout.startCol + state.freeLayout.cols) : 1;
+  }
+
+  function regionNameAtCol(col) {
+    var layouts = state.regionLayout || [];
+    for (var i = 0; i < layouts.length; i++) {
+      var L = layouts[i];
+      if (col >= L.startCol && col < L.startCol + L.cols) return L.name;
+    }
+    return state.freeLayout ? state.freeLayout.name : '空闲内存';
+  }
+
+  function freePageDesc(n) {
+    return {
+      cls: 'free rz', span: 1,
+      attrs: cellMeta('空闲内存页 · 第 ' + (n + 1) + ' 页', '未存储数据（空闲）', 'free-page', 1),
+      inner: '<span>空闲</span>', style: '', free: true
+    };
+  }
+
+  function pageCellHtml(desc, row, col, regionName) {
+    var cols = totalGridCols();
+    var index = row * cols + col;
+    var cls = 'pagecell cellblk ' + (desc.cls || '');
+    var style = 'grid-row:' + (row + 2) + ';grid-column:' + (col + 1);
+    // Placement always wins over legacy span hints emitted by the renderers.
+    if (desc.style) style += ';' + String(desc.style).replace(/grid-row\s*:\s*[^;]*/g, '');
+    var attrs = (desc.attrs || '')
+      + ' data-cell-index="' + index + '"'
+      + ' data-cell-page="' + (index + 1) + '"'
+      + ' data-cell-coord="第 ' + (row + 1) + ' 行 · 第 ' + (col + 1) + ' 列"'
+      + ' data-cell-region="' + esc(regionName || '未分配') + '"';
+    return '<div class="' + cls + '" style="' + style + '" ' + attrs + '>'
+      + (desc.inner || '') + '</div>';
   }
 
   function render() {
@@ -1164,22 +1209,80 @@
     var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
 
     // Render every region exactly as declared by the adapter, in declared order.
+    // Each renderer emits page-cell descriptors; then ALL cells are placed into ONE grid.
     closeCellInspector();
-    var usedCells = 0;
+    var mem = $('mem');
+    mem.querySelectorAll('.pagecell').forEach(function (el) { el.remove(); });
+    var usedCells = 0, rowsNeeded = 1;
+
     (state.regions || []).forEach(function (r, idx) {
+      var layout = (state.regionLayout || [])[idx];
+      if (!layout) return;
       var body = document.querySelector('#mem [data-body-index="' + idx + '"]');
       var stat = document.querySelector('#mem [data-stat-index="' + idx + '"]');
-      if (!body) return;
       var data = regionData(s, r);
       var u = 0;
+      renderSink = [];
       if (r.kind === 'frames') u = renderFramesRegion(body, stat, data, r, sets, hasCall);
       else if (r.kind === 'objects') u = renderObjectsRegion(body, stat, data, r, sets, cursors);
       else u = renderBindingsRegion(body, stat, data, r, idx, sets);
-      usedCells += Number(u) || 0;
-      if (body.parentElement) {
-        body.parentElement.title = r.name + (stat && stat.textContent && stat.textContent !== '–' ? ' · ' + stat.textContent : '');
-      }
+      layout.cells = renderSink.slice();
+      layout.used = Number(u) || 0;
+      renderSink = null;
+      usedCells += layout.used;
+      var rows = Math.max(1, Math.ceil(layout.cells.length / layout.cols));
+      rowsNeeded = Math.max(rowsNeeded, rows);
+      var zone = mem.querySelector('.zone[data-region="' + r.slot + '"]');
+      if (zone) zone.title = r.name + (stat && stat.textContent && stat.textContent !== '–' ? ' · ' + stat.textContent : '');
     });
+
+    // Global free pages get their own column band in the same grid.
+    var freeCount = Math.max(0, (Number(state.peakCells) || 0) - usedCells);
+    renderSink = [];
+    repeatFree(freeCount, 'rz');
+    var freeCells = renderSink.slice();
+    renderSink = null;
+    if (state.freeLayout) state.freeLayout.cells = freeCells;
+    rowsNeeded = Math.max(rowsNeeded, Math.ceil(freeCount / FREE_COLS), 1);
+
+    mem.style.gridTemplateRows = 'var(--head-h) repeat(' + rowsNeeded + ', var(--ch))';
+    mem.querySelectorAll('.zone-frame').forEach(function (el) {
+      el.style.gridRow = '1 / span ' + (rowsNeeded + 1);
+    });
+
+    var filled = Object.create(null);
+    var html = '';
+    function place(layout) {
+      (layout.cells || []).forEach(function (desc, i) {
+        var row = Math.floor(i / layout.cols);
+        var col = layout.startCol + (i % layout.cols);
+        if (row >= rowsNeeded) return;
+        var key = row + ',' + col;
+        if (filled[key]) return;
+        filled[key] = true;
+        html += pageCellHtml(desc, row, col, layout.name);
+      });
+    }
+    (state.regionLayout || []).forEach(place);
+    if (state.freeLayout) place(state.freeLayout);
+    // Fill any rectangular slack with real free page cells so no fake background remains.
+    var totalCols = totalGridCols();
+    for (var rr = 0; rr < rowsNeeded; rr++) {
+      for (var cc = 0; cc < totalCols; cc++) {
+        var k = rr + ',' + cc;
+        if (filled[k]) continue;
+        filled[k] = true;
+        html += pageCellHtml(freePageDesc(rr * totalCols + cc), rr, cc, regionNameAtCol(cc));
+      }
+    }
+    var holder = document.createElement('div');
+    holder.innerHTML = html;
+    var svg = $('edges');
+    Array.prototype.slice.call(holder.childNodes).forEach(function (node) {
+      if (svg) mem.insertBefore(node, svg);
+      else mem.appendChild(node);
+    });
+
     if (Number(state.peakCells) > 0) renderFreeZone(usedCells);
 
     $('events').innerHTML = (s.events || []).map(function (e) {
