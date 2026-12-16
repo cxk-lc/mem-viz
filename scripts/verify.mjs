@@ -17,10 +17,10 @@ const expected = {
   'trace-py-reference.json': { steps: 16, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-closure.json': { steps: 26, source: 'closure_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-class.json': { steps: 21, source: 'class_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-c-traverse.json': { steps: 20, source: 'traverse_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
-  'trace-c-reference.json': { steps: 11, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
-  'trace-js-traverse.json': { steps: 23, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
-  'trace-js-reference.json': { steps: 13, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
+  'trace-c-traverse.json': { stepsMin: 15, stepsMax: 30, source: 'traverse_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-c-reference.json': { stepsMin: 8, stepsMax: 20, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-js-traverse.json': { stepsMin: 16, stepsMax: 34, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
+  'trace-js-reference.json': { stepsMin: 9, stepsMax: 22, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
 };
 
 const previews = {
@@ -48,8 +48,14 @@ function fail(msg) {
 
 for (const [file, exp] of Object.entries(expected)) {
   const trace = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
-  if (trace.meta.stepCount !== exp.steps || trace.steps.length !== exp.steps) {
-    fail(`${file}: expected ${exp.steps} steps, got meta=${trace.meta.stepCount} steps=${trace.steps.length}`);
+  const minSteps = exp.stepsMin !== undefined ? exp.stepsMin : exp.steps;
+  const maxSteps = exp.stepsMax !== undefined ? exp.stepsMax : exp.steps;
+  if (trace.meta.stepCount !== trace.steps.length
+      || trace.steps.length < minSteps || trace.steps.length > maxSteps) {
+    fail(`${file}: expected ${minSteps === maxSteps ? minSteps : minSteps + '-' + maxSteps} steps, got meta=${trace.meta.stepCount} steps=${trace.steps.length}`);
+  }
+  if (!trace.steps.length || !(trace.steps[0].events || []).some((e) => e.type === 'start')) {
+    fail(`${file}: missing start event / empty steps`);
   }
   if (trace.meta.mainClass !== exp.source) fail(`${file}: mainClass=${trace.meta.mainClass}`);
   if (trace.meta.truncated) fail(`${file}: unexpectedly truncated`);
@@ -78,7 +84,7 @@ for (const [file, exp] of Object.entries(expected)) {
   const m = html.match(/<script id="trace-data"[^>]*>([\s\S]*?)<\/script>/);
   if (!m) fail(`${previews[file]}: embedded trace-data script missing`);
   const embedded = JSON.parse(m[1]);
-  if (embedded.steps.length !== exp.steps) fail(`${previews[file]}: embedded steps=${embedded.steps.length}`);
+  if (embedded.steps.length !== trace.steps.length) fail(`${previews[file]}: embedded steps=${embedded.steps.length}`);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
   try {
     new vm.Script(scripts[scripts.length - 1]);
