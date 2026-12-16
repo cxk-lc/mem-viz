@@ -232,6 +232,18 @@ public class Tracer {
      * (java -XX:+PrintFlagsFinal -version) and derives object layout sizes from it.
      */
 
+    private static int probePageSize() {
+        try {
+            Process p = new ProcessBuilder("getconf", "PAGESIZE").redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            p.waitFor(2, TimeUnit.SECONDS);
+            int v = Integer.parseInt(out);
+            if (v >= 4096 && v <= (1 << 20)) return v;
+        } catch (Exception ignored) {
+        }
+        return 4096;
+    }
+
     private static Map<String, Object> region(String slot, String kind, String tag, String name, int cols) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("slot", slot);
@@ -277,8 +289,11 @@ public class Tracer {
         int objHeader = mark + klass;
         int arrHeader = mark + klass + 4;     // + array length (int)
 
+        int pageBytes = probePageSize();
         Map<String, Object> c = new LinkedHashMap<>();
-        c.put("cellBytes", 4);
+        c.put("cellBytes", pageBytes);
+        c.put("cellUnit", "页");
+        c.put("pageBytes", pageBytes);
         c.put("arch", is64 ? "64" : "32");
         c.put("compressedOops", coops);
         c.put("compressedClassPointers", ccp);

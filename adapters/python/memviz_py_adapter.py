@@ -32,6 +32,18 @@ import time
 import types
 from datetime import datetime, timezone
 
+
+def detect_page_size():
+    """OS memory-management minimum unit (page size)."""
+    try:
+        v = int(os.sysconf("SC_PAGE_SIZE"))
+        if 4096 <= v <= (1 << 20):
+            return v
+    except Exception:
+        pass
+    return 4096
+
+
 def detect_runtime_memory():
     """Runtime-reported ceiling for process memory: cgroup limit, RLIMIT_AS, or physical RAM."""
     try:
@@ -77,11 +89,14 @@ class StopTrace(Exception):
 
 
 class Model:
-    """Teaching size model for CPython on a 64-bit platform (1 cell = 8 bytes)."""
+    """Size model for CPython on a 64-bit platform (1 cell = 1 OS memory page)."""
 
     def __init__(self) -> None:
+        page = detect_page_size()
         self.config = {
-            "cellBytes": 8,
+            "cellBytes": page,
+            "cellUnit": "页",
+            "pageBytes": page,
             "arch": "64",
             "endianness": sys.byteorder,
             "compressedOops": False,

@@ -62,7 +62,9 @@ for (const [file, exp] of Object.entries(expected)) {
   if (exp.language !== undefined && trace.meta.language !== exp.language) fail(`${file}: language=${trace.meta.language}`);
   if (exp.adapter !== undefined && trace.meta.adapter !== exp.adapter) fail(`${file}: adapter=${trace.meta.adapter}`);
   const cfg = trace.meta.config;
-  if (exp.cellBytes !== undefined && cfg.cellBytes !== exp.cellBytes) fail(`${file}: cellBytes=${cfg.cellBytes}`);
+  if (cfg.cellUnit !== '页') fail(`${file}: cellUnit=${cfg.cellUnit}`);
+  const pageBytes = Number(cfg.pageBytes);
+  if (!(pageBytes >= 4096) || cfg.cellBytes !== pageBytes) fail(`${file}: cellBytes=${cfg.cellBytes} pageBytes=${cfg.pageBytes}`);
   const regs = trace.meta.regions;
   if (!Array.isArray(regs) || !regs.length) fail(`${file}: meta.regions missing/empty`);
   const VALID_KINDS = new Set(['frames', 'objects', 'bindings']);

@@ -18,6 +18,18 @@ import time
 import lldb
 
 
+
+def detect_page_size():
+    """OS memory-management minimum unit (page size)."""
+    try:
+        v = int(os.sysconf("SC_PAGE_SIZE"))
+        if 4096 <= v <= (1 << 20):
+            return v
+    except Exception:
+        pass
+    return 4096
+
+
 def detect_runtime_memory():
     """Runtime-reported ceiling for process memory: cgroup limit, RLIMIT_AS, or physical RAM."""
     try:
@@ -707,7 +719,9 @@ def run_trace(debugger):
         "elapsedMs": int((time.time() - started) * 1000),
         "source": src_text,
         "config": {
-            "cellBytes": 4,
+            "cellBytes": detect_page_size(),
+            "cellUnit": "页",
+            "pageBytes": detect_page_size(),
             "arch": "64" if "64" in arch or "arm" in arch or "aarch64" in arch else "32",
             "endianness": sys.byteorder,
             "compressedOops": False,

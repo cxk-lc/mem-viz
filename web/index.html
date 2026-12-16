@@ -119,7 +119,7 @@
   </div>
 
   <section class="tabpanel" role="tabpanel" id="panel-java" aria-labelledby="tab-java">
-    <p class="panel-note">适配器 <code>java-jdi</code> · 区域 <code>STACK</code> 线程栈 / <code>HEAP</code> 堆 / <code>META</code> 元空间 · 1 格 = 4B</p>
+    <p class="panel-note">适配器 <code>java-jdi</code> · 区域 线程栈 / 堆 / 元空间 · 1 格 = 1 个 OS 内存页</p>
     <div class="grid">
       <a class="card" href="preview-traverse.html">
         <div class="tag">数组遍历</div>
@@ -144,23 +144,23 @@
       <a class="card" href="preview-size.html">
         <div class="tag">真实占用 · 压缩指针开</div>
         <div class="t">SizeDemo（默认 JVM）</div>
-        <div class="d">long / double 跨 2 格、对象头 12B / 3 格、数组头 16B / 4 格，按 JVM 实测配置推导。</div>
+        <div class="d">payload 元数据：long / double 8B、对象头 12B、数组头 16B；格子按 OS 内存页计，点击可看内容与页大小。</div>
       </a>
       <a class="card" href="preview-size-nooops.html">
         <div class="tag">真实占用 · 压缩指针关</div>
         <div class="t">SizeDemo（-XX:-UseCompressedOops）</div>
-        <div class="d">引用变 8B / 2 格，对象头 16B / 4 格，数组头 20B / 5 格，堆扩为 5 列并出现对齐填充格。</div>
+        <div class="d">关闭后 payload 元数据变为 8B 引用 / 16B 对象头 / 20B 数组头；格子仍按 OS 内存页计，页格数不变。</div>
       </a>
     </div>
   </section>
 
   <section class="tabpanel" role="tabpanel" id="panel-python" aria-labelledby="tab-python" hidden>
-    <p class="panel-note">适配器 <code>python-settrace</code> · 区域 <code>STACK</code> 调用栈 / <code>HEAP</code> 堆 / <code>GLOBAL</code> 全局区 · 1 格 = 8B</p>
+    <p class="panel-note">适配器 <code>python-settrace</code> · 区域 调用栈 / 堆 / 全局区 · 1 格 = 1 个 OS 内存页</p>
     <div class="grid">
       <a class="card" href="preview-py-traverse.html">
         <div class="tag">Python · 列表遍历</div>
         <div class="t">traverse_demo.py</div>
-        <div class="d">list [12,7,30,18] 求最大值与和：游标 i 在元素格间移动；1 格 = 8B，list 头 32B / 4 格。</div>
+        <div class="d">list [12,7,30,18] 求最大值与和：游标 i 在元素格间移动；每格 = OS 内存页（本机 16 KB）。</div>
       </a>
       <a class="card" href="preview-py-recursion.html">
         <div class="tag">Python · 递归</div>
@@ -186,7 +186,7 @@
   </section>
 
   <section class="tabpanel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>
-    <p class="panel-note">适配器 <code>c-lldb</code> · 区域 <code>STACK</code> 栈 / <code>HEAP</code> 堆 · malloc 块 / <code>DATA</code> 静态区 · 1 格 = 4B</p>
+    <p class="panel-note">适配器 <code>c-lldb</code> · 区域 栈 / 堆 / 静态区 · 1 格 = 1 个 OS 内存页</p>
     <div class="grid">
       <a class="card" href="preview-c-traverse.html">
         <div class="tag">C · malloc 数组遍历</div>
@@ -202,7 +202,7 @@
   </section>
 
   <section class="tabpanel" role="tabpanel" id="panel-js" aria-labelledby="tab-js" hidden>
-    <p class="panel-note">适配器 <code>js-inspector</code> · 区域 <code>STACK</code> 调用栈 / <code>HEAP</code> 堆 · 对象与数组 / <code>GLOBAL</code> 全局环境 · 1 格 = 8B</p>
+    <p class="panel-note">适配器 <code>js-inspector</code> · 区域 调用栈 / 堆 / 全局环境 · 1 格 = 1 个 OS 内存页</p>
     <div class="grid">
       <a class="card" href="preview-js-traverse.html">
         <div class="tag">JS · 数组遍历</div>
@@ -252,11 +252,11 @@
 
   <h2>怎么看</h2>
   <ul>
-    <li><strong>无限画布</strong>：拖拽平移、滚轮 / 双指缩放、双击适应；右上角工具栏 <code>−</code> / 百分比 / <code>＋</code> / <code>适应</code>（已分配区域）/ <code>全部</code>（含空闲区）。</li>
-    <li><strong>运行时最大内存 + 空闲区</strong>：adapter 在 <code>meta.memory</code> 上报系统 / 运行时给程序的最大内存（Java <code>-Xmx</code>、V8 <code>heap_size_limit</code>、cgroup / 物理内存）；右侧 <code>空闲内存</code> 区由按上限/24 划分的粗粒度空闲块组成（与已分配格子同尺寸，最多 24 块，高度随空闲块行数）；画布左上角状态条显示最大内存、本步已分配、空闲与占比（悬停可看来源、分块大小 / 块数）。各区域框高度只由自身实际格行数决定、互不等高；表头压缩为 26px 细条，只标专业名称。</li>
+    <li><strong>无限画布 + 点击格子</strong>：拖拽平移、滚轮 / 双指缩放、双击适应；工具栏 <code>−</code> / 百分比 / <code>＋</code> / <code>适应</code>（已分配区域）/ <code>全部</code>（含空闲区）；点击任意内存格弹出详情（存放内容 / 格子大小 / 所在区域）。</li>
+    <li><strong>内存页格子 + 峰值空闲区</strong>：格子 = OS 内存页；画布容量取运行分配峰值页数，空闲区用真实空闲页格；<code>meta.memory</code> 上报的运行时上限（Java <code>-Xmx</code>、V8 <code>heap_size_limit</code>、cgroup / 物理内存）在状态条提示中展示；每个格子 = 操作系统内存管理最小单位（内存页，Linux 4 KB / macOS arm64 16 KB，adapter 运行时探测写入 <code>cellBytes/pageBytes</code>）；画布最大容量 = 本次运行实际分配页数峰值，右侧 <code>空闲内存</code> 区用同尺寸真实空闲页格显示剩余；左上角状态条显示 <code>1 页 = 16.0 KB · 峰值分配 · 本步已用 · 空闲</code>；点击任意格子可查看存放内容、格子大小与所在区域。各区域框高度按自身实际页格行数独立定高、互不等高；表头 26px 细条只标专业名称。</li>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
     <li><strong>一整块内存空间 + 动态区域外框</strong>：区域按 <code>meta.regions</code> 声明的数量、顺序、列宽与颜色紧贴相邻，共同围成一整块内存板（不固定三区；当前各语言默认蓝 / 青绿 / 紫，也可由 adapter 改色）；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
-    <li><strong>内存模型完全由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域个数、顺序、<code>slot</code>、标签、名称、颜色、列数与渲染类型（<code>frames</code> / <code>objects</code> / <code>bindings</code>）；各区域格数按本步实际内容动态分配（不固定 64 格，无基准容量；所有内存都按统一规格实际占格；各区域框按本步实际格行数独立定高、互不等高；表头只标专业名称；空区域保留一行空闲格，整张无限画布与空闲区都铺满内存格）——Java 第三区为 <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；查看器不写死区数与名称，1 个、2 个或 4 个区域的自定义模型同样可渲染。</li>
+    <li><strong>内存模型完全由 adapter 声明</strong>：<code>meta.config</code> 决定每格大小（= OS 内存页 <code>cellBytes/pageBytes/cellUnit</code>）与对象头 / 帧头等 payload 字节；<code>meta.regions</code> 决定区域个数、顺序、<code>slot</code>、标签、名称、颜色、列数与渲染类型（<code>frames</code> / <code>objects</code> / <code>bindings</code>）；各区域格数按本步实际内容动态分配（不固定 64 格，无基准容量；所有内存都按统一规格实际占格；各区域框按本步实际格行数独立定高、互不等高；表头只标专业名称；空区域保留一行空闲格，整张无限画布与空闲区都铺满内存格）——Java 第三区为 <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；查看器不写死区数与名称，1 个、2 个或 4 个区域的自定义模型同样可渲染。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
 
@@ -299,7 +299,7 @@ node scripts/verify.mjs             # 校验全部 15 份 trace 与预览（6 Ja
 
   <footer>
     MIT License · <a href="https://github.com/sumrainli/mem-viz">sumrainli/mem-viz</a> ·
-    统一 trace 模型：语言无关 · 教学近似（Java/C 4B/格、Python/JS 8B/格；<code>#id</code> 是逻辑 ID / JDI uniqueID，C 指针以块地址映射逻辑 ID；均非教学板上的真实地址）。
+    统一 trace 模型：语言无关 · 教学近似（1 格 = 操作系统内存页，payload 字节按运行时 / 语言近似值记录；<code>#id</code> 是逻辑 ID / JDI uniqueID，C 指针以块地址映射逻辑 ID；均非教学板上的真实地址）。
   </footer>
 </div>
 </body>

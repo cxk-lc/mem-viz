@@ -16,7 +16,7 @@
 // stringified; getter properties are skipped; module-scope values become the
 // GLOBAL region (statics), values inside functions are locals.
 
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import net from 'node:net';
 import v8 from 'node:v8';
@@ -580,6 +580,15 @@ if (steps.length === 0) {
 }
 if (timedOut) { truncated = true; truncationReason = truncationReason || 'timeout'; }
 
+function detectPageSize() {
+  try {
+    const v = parseInt(execFileSync('getconf', ['PAGESIZE'], { encoding: 'utf8' }).trim(), 10);
+    if (v >= 4096 && v <= (1 << 20)) return v;
+  } catch {}
+  return 4096;
+}
+const pageSize = detectPageSize();
+
 const trace = {
   meta: {
     mainClass: moduleName,
@@ -593,7 +602,9 @@ const trace = {
     source,
     generatedAt: new Date().toISOString(),
     config: {
-      cellBytes: 8,
+      cellBytes: pageSize,
+      cellUnit: '页',
+      pageBytes: pageSize,
       arch: '64',
       endianness: 'little',
       compressedOops: false,

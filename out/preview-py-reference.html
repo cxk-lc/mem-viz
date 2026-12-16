@@ -173,6 +173,22 @@
   .cellblk.free { align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em; }
   .cellblk.rz.free { background: color-mix(in srgb, var(--zc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--zc) 44%, transparent); color: color-mix(in srgb, var(--zc) 55%, #cdd7e8); }
   .cellblk.free span { pointer-events: none; }
+  .cellblk { cursor: pointer; }
+  .cellblk.sel { outline: 2px solid #eaf1ff; outline-offset: 2px; z-index: 7; }
+  .cell-inspector {
+    position: absolute; right: 14px; bottom: 14px; z-index: 30; width: 312px;
+    max-width: calc(100% - 28px); padding: 10px 12px 11px;
+    background: rgba(11, 16, 25, .97); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 12px;
+  }
+  .ci-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .ci-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: #e9eff9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ci-close { padding: 0 6px; font-size: 14px; line-height: 1.35; border-radius: 6px; background: transparent; border-color: transparent; color: var(--muted); }
+  .ci-close:hover { color: var(--text); border-color: var(--line); }
+  .ci-row { display: flex; gap: 8px; padding: 3px 0; align-items: baseline; }
+  .ci-k { flex: none; width: 56px; color: var(--muted); font-size: 11px; }
+  .ci-v { flex: 1; min-width: 0; color: #dce6f4; font-size: 12px; word-break: break-word; }
+  .ci-note { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--line); color: #8391a8; font-size: 10.5px; line-height: 1.5; }
 
   .cellblk.objblk { border-left: 3px solid var(--oc, var(--line)); }
   .cellblk.ohead { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
@@ -301,6 +317,14 @@
       </div>
     </div>
     <div class="mem-status" id="memStatus" hidden></div>
+    <div class="cell-inspector" id="cellInspector" hidden>
+      <div class="ci-head"><span class="ci-title" id="ciTitle">内存格</span>
+        <button class="ci-close" id="ciClose" title="关闭">×</button></div>
+      <div class="ci-row"><span class="ci-k">存放内容</span><span class="ci-v" id="ciContent">–</span></div>
+      <div class="ci-row"><span class="ci-k">格子大小</span><span class="ci-v" id="ciSize">–</span></div>
+      <div class="ci-row"><span class="ci-k">所在区域</span><span class="ci-v" id="ciRegion">–</span></div>
+      <div class="ci-note" id="ciNote"></div>
+    </div>
     <div class="canvas-hint" id="canvasHint" hidden>拖拽平移 · 滚轮缩放 · 双击适应</div>
     <div id="empty" hidden>
       还没有可显示的 trace，请先运行 <code>scripts/run.sh</code> 生成 <code>out/trace.json</code>，<br>
@@ -311,7 +335,7 @@
 
 <footer id="events"></footer>
 
-<script id="trace-data" type="application/json">{"meta":{"mainClass":"reference_demo.py","language":"python","adapter":"python-settrace","runtime":"3.13.12","stepCount":16,"truncated":false,"truncationReason":null,"elapsedMs":0,"source":"#!/usr/bin/env python3\n\"\"\"Example: variables and references in Python (main frame + heap objects).\"\"\"\n\n\nclass User:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n\n\ndef birthday(u):\n    u.age = u.age + 1\n\n\ndef main():\n    user = User(\"Tom\", 20)\n    alias = user\n    alias.name = \"Jerry\"\n    birthday(user)\n    alias = None\n    return user\n\n\nmain()\n","generatedAt":"2026-12-16T10:12:11.956Z","config":{"cellBytes":8,"arch":"64","endianness":"little","compressedOops":false,"referenceBytes":8,"objectHeaderBytes":16,"arrayHeaderBytes":32,"frameHeaderBytes":16,"objectAlignment":16,"typeBytes":{"int":8,"float":8,"bool":8},"runtime":"CPython 3.13.12","note":"teaching approximation: 1 cell = 8B (64-bit word); 64-bit reference = 8B; PyObject header = 16B; list/tuple header simplified to 32B; 16B alignment; int/float are modelled as one 8B value slot (CPython ints are really objects)"},"regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"调用栈","cols":3},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆","cols":4},{"slot":"static","kind":"bindings","tag":"GLOBAL","name":"全局区","cols":1}],"memory":{"maxBytes":25769803776,"source":"系统物理内存"}},"steps":[{"line":2,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":2,"locals":[]}],"heap":[],"statics":{},"index":0,"events":[{"type":"start","text":"进入 \u003cmodule>（Python 模块）"}]},{"line":5,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":5,"locals":[]}],"heap":[],"statics":{},"index":1,"events":[]},{"line":11,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":11,"locals":[]}],"heap":[],"statics":{},"index":2,"events":[]},{"line":15,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":15,"locals":[]}],"heap":[],"statics":{},"index":3,"events":[]},{"line":24,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":4,"events":[]},{"line":16,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":5,"events":[{"type":"call","text":"调用 main()","frame":0}]},{"line":7,"cls":"reference_demo","method":"__init__","frames":[{"class":"reference_demo","method":"__init__","line":7,"locals":[{"name":"self","value":{"kind":"ref","type":"User","id":"1"}},{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":6,"events":[{"type":"call","text":"调用 __init__(self=User #1, name=\"Tom\", age=20)","frame":0},{"type":"new","text":"创建 User #1","id":"1"},{"type":"new","text":"创建 str #2","id":"2"}]},{"line":8,"cls":"reference_demo","method":"__init__","frames":[{"class":"reference_demo","method":"__init__","line":8,"locals":[{"name":"self","value":{"kind":"ref","type":"User","id":"1"}},{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":7,"events":[{"type":"field","text":"User #1.name 新增: \"Tom\"","id":"1","field":"name","to":"\"Tom\""}]},{"line":17,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":17,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":8,"events":[{"type":"return","text":"返回 __init__()"},{"type":"local","text":"新变量 user = User #1","frame":0,"name":"user","to":"User #1"},{"type":"field","text":"User #1.age 新增: 20","id":"1","field":"age","to":"20"}]},{"line":18,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":18,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":9,"events":[{"type":"local","text":"新变量 alias = User #1","frame":0,"name":"alias","to":"User #1"}]},{"line":19,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":10,"events":[{"type":"field","text":"User #1.name: \"Tom\" → \"Jerry\"","id":"1","field":"name","from":"\"Tom\"","to":"\"Jerry\""},{"type":"new","text":"创建 str #3","id":"3"},{"type":"gc","text":"对象 str #2 不再可达（可被回收）","id":"2"}]},{"line":12,"cls":"reference_demo","method":"birthday","frames":[{"class":"reference_demo","method":"birthday","line":12,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":11,"events":[{"type":"call","text":"调用 birthday(u=User #1)","frame":0}]},{"line":19,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":12,"events":[{"type":"return","text":"返回 birthday()"},{"type":"field","text":"User #1.age: 20 → 21","id":"1","field":"age","from":"20","to":"21"}]},{"line":20,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":20,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":13,"events":[]},{"line":21,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":21,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"null"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":14,"events":[{"type":"local","text":"变量 alias: User #1 → null","frame":0,"name":"alias","from":"User #1","to":"null"}]},{"line":24,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":15,"events":[{"type":"return","text":"返回 main()"},{"type":"gc","text":"对象 User #1 不再可达（可被回收）","id":"1"},{"type":"gc","text":"对象 str #3 不再可达（可被回收）","id":"3"}]}]}</script>
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"reference_demo.py","language":"python","adapter":"python-settrace","runtime":"3.13.12","stepCount":16,"truncated":false,"truncationReason":null,"elapsedMs":0,"source":"#!/usr/bin/env python3\n\"\"\"Example: variables and references in Python (main frame + heap objects).\"\"\"\n\n\nclass User:\n    def __init__(self, name, age):\n        self.name = name\n        self.age = age\n\n\ndef birthday(u):\n    u.age = u.age + 1\n\n\ndef main():\n    user = User(\"Tom\", 20)\n    alias = user\n    alias.name = \"Jerry\"\n    birthday(user)\n    alias = None\n    return user\n\n\nmain()\n","generatedAt":"2026-12-16T10:23:31.748Z","config":{"cellBytes":16384,"cellUnit":"页","pageBytes":16384,"arch":"64","endianness":"little","compressedOops":false,"referenceBytes":8,"objectHeaderBytes":16,"arrayHeaderBytes":32,"frameHeaderBytes":16,"objectAlignment":16,"typeBytes":{"int":8,"float":8,"bool":8},"runtime":"CPython 3.13.12","note":"teaching approximation: 1 cell = 8B (64-bit word); 64-bit reference = 8B; PyObject header = 16B; list/tuple header simplified to 32B; 16B alignment; int/float are modelled as one 8B value slot (CPython ints are really objects)"},"regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"调用栈","cols":3},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆","cols":4},{"slot":"static","kind":"bindings","tag":"GLOBAL","name":"全局区","cols":1}],"memory":{"maxBytes":25769803776,"source":"系统物理内存"}},"steps":[{"line":2,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":2,"locals":[]}],"heap":[],"statics":{},"index":0,"events":[{"type":"start","text":"进入 \u003cmodule>（Python 模块）"}]},{"line":5,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":5,"locals":[]}],"heap":[],"statics":{},"index":1,"events":[]},{"line":11,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":11,"locals":[]}],"heap":[],"statics":{},"index":2,"events":[]},{"line":15,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":15,"locals":[]}],"heap":[],"statics":{},"index":3,"events":[]},{"line":24,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":4,"events":[]},{"line":16,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":5,"events":[{"type":"call","text":"调用 main()","frame":0}]},{"line":7,"cls":"reference_demo","method":"__init__","frames":[{"class":"reference_demo","method":"__init__","line":7,"locals":[{"name":"self","value":{"kind":"ref","type":"User","id":"1"}},{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":6,"events":[{"type":"call","text":"调用 __init__(self=User #1, name=\"Tom\", age=20)","frame":0},{"type":"new","text":"创建 User #1","id":"1"},{"type":"new","text":"创建 str #2","id":"2"}]},{"line":8,"cls":"reference_demo","method":"__init__","frames":[{"class":"reference_demo","method":"__init__","line":8,"locals":[{"name":"self","value":{"kind":"ref","type":"User","id":"1"}},{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"reference_demo","method":"main","line":16,"locals":[]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":7,"events":[{"type":"field","text":"User #1.name 新增: \"Tom\"","id":"1","field":"name","to":"\"Tom\""}]},{"line":17,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":17,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":8,"events":[{"type":"return","text":"返回 __init__()"},{"type":"local","text":"新变量 user = User #1","frame":0,"name":"user","to":"User #1"},{"type":"field","text":"User #1.age 新增: 20","id":"1","field":"age","to":"20"}]},{"line":18,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":18,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"2","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"2","type":"str","kind":"string","display":"\"Tom\""}],"statics":{},"index":9,"events":[{"type":"local","text":"新变量 alias = User #1","frame":0,"name":"alias","to":"User #1"}]},{"line":19,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":10,"events":[{"type":"field","text":"User #1.name: \"Tom\" → \"Jerry\"","id":"1","field":"name","from":"\"Tom\"","to":"\"Jerry\""},{"type":"new","text":"创建 str #3","id":"3"},{"type":"gc","text":"对象 str #2 不再可达（可被回收）","id":"2"}]},{"line":12,"cls":"reference_demo","method":"birthday","frames":[{"class":"reference_demo","method":"birthday","line":12,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":11,"events":[{"type":"call","text":"调用 birthday(u=User #1)","frame":0}]},{"line":19,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":19,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":12,"events":[{"type":"return","text":"返回 birthday()"},{"type":"field","text":"User #1.age: 20 → 21","id":"1","field":"age","from":"20","to":"21"}]},{"line":20,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":20,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"1"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":13,"events":[]},{"line":21,"cls":"reference_demo","method":"main","frames":[{"class":"reference_demo","method":"main","line":21,"locals":[{"name":"user","value":{"kind":"ref","type":"User","id":"1"}},{"name":"alias","value":{"kind":"null"}}]},{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[{"id":"1","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"str","id":"3","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"3","type":"str","kind":"string","display":"\"Jerry\""}],"statics":{},"index":14,"events":[{"type":"local","text":"变量 alias: User #1 → null","frame":0,"name":"alias","from":"User #1","to":"null"}]},{"line":24,"cls":"reference_demo","method":"\u003cmodule>","frames":[{"class":"reference_demo","method":"\u003cmodule>","line":24,"locals":[]}],"heap":[],"statics":{},"index":15,"events":[{"type":"return","text":"返回 main()"},{"type":"gc","text":"对象 User #1 不再可达（可被回收）","id":"1"},{"type":"gc","text":"对象 str #3 不再可达（可被回收）","id":"3"}]}]}</script>
 <script>
 (function () {
   'use strict';
@@ -434,7 +458,7 @@
       sec.appendChild(body);
       mem.appendChild(sec);
     });
-    var hasFree = !!(state.memory && state.memory.maxBytes > 0);
+    var hasFree = Number(state.peakCells) > 0;
     if (hasFree) {
       cols.push(FREE_COLS + 'fr');
       var fz = document.createElement('section');
@@ -442,7 +466,7 @@
       fz.setAttribute('data-freezone', '1');
       fz.setAttribute('style', regionStyle('#8a94a7'));
       fz.innerHTML = '<header class="zone-head">'
-        + '<span class="zname" title="空闲内存：未被程序使用的剩余容量">空闲内存</span></header>'
+        + '<span class="zname" title="空闲内存：本次运行峰值分配中尚未使用的内存页">空闲内存</span></header>'
         + '<div class="free-body"><div class="free-grid" id="freeGrid"></div></div>';
       mem.appendChild(fz);
     }
@@ -600,6 +624,8 @@
       frameHeaderCells: Math.max(1, Math.ceil(frameH / cellB)),
       objectAlignment: align,
       alignCells: Math.max(1, Math.round(align / cellB)),
+      cellUnit: c.cellUnit || null,
+      pageBytes: Number(c.pageBytes) || null,
       typeBytes: c.typeBytes || null
     };
   }
@@ -611,7 +637,8 @@
       arrayHeaderBytes: 16, arrayHeaderCells: 4,
       frameHeaderBytes: 8, frameHeaderCells: 2,
       objectAlignment: 8, alignCells: 2,
-      compressedOops: true, compressedClassPointers: true, typeBytes: null
+      compressedOops: true, compressedClassPointers: true,
+      cellUnit: null, pageBytes: null, typeBytes: null
     };
   }
 
@@ -634,6 +661,15 @@
   function valTypeLabel(v) {
     if (!v || v.kind !== 'primitive') return '引用';
     return v.type;
+  }
+
+  function unitLabel() { return cfg().cellUnit || '格'; }
+  function cellsText(n) { return n + ' ' + unitLabel(); }
+  function cellMeta(title, content, kind, span) {
+    return 'data-cell-title="' + esc(title || '') + '"'
+      + ' data-cell-content="' + esc(content || '') + '"'
+      + ' data-cell-kind="' + esc(kind || '') + '"'
+      + ' data-cell-span="' + (span || 1) + '"';
   }
 
   function cuts(span) {
@@ -671,11 +707,13 @@
       + (attrs ? ' ' + attrs : '') + '>' + cutsV(span) + inner + '</div>';
   }
 
-  function freeBlk(region) { return '<div class="cellblk free ' + region + '"><span>空闲</span></div>'; }
+  function freeBlk(region) {
+    return '<div class="cellblk free ' + region + '" ' + cellMeta('空闲格', '未存储数据（空闲）', 'free', 1) + '><span>空闲</span></div>';
+  }
 
   function padBlk(region) {
-    var inner = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 ' + cell() + 'B</div>';
-    return '<div class="cellblk pad ' + region + '">' + inner + '</div>';
+    var inner = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 ' + unitLabel() + '</div>';
+    return '<div class="cellblk pad ' + region + '" ' + cellMeta('对齐填充', '为了对齐边界而填充的空白格', 'padding', 1) + '>' + inner + '</div>';
   }
 
   function repeatFree(n, region) {
@@ -721,12 +759,56 @@
     return out;
   }
 
+  // Used cells for one step, mirroring the renderers (used for the peak-allocation capacity).
+  function countStepUsedCells(step) {
+    var C = cfg();
+    var total = 0;
+    (state.regions || []).forEach(function (r) {
+      var data = regionData(step, r);
+      if (r.kind === 'frames') {
+        var frs = Array.isArray(data) ? data : [];
+        if (!frs.length) return;
+        frs.forEach(function (f) {
+          var n = C.frameHeaderCells;
+          (f.locals || []).forEach(function (l) { n += valSpan(l.value); });
+          total += n;
+        });
+      } else if (r.kind === 'objects') {
+        var list = Array.isArray(data) ? data : [];
+        list.forEach(function (o) {
+          var used;
+          if (o.kind === 'string') {
+            var disp = o.display || '""';
+            var raw = disp.replace(/^"|"$/g, '');
+            var bytes = Math.max(1, raw.length);
+            var contentCells = Math.max(1, Math.min(r.cols, Math.ceil(bytes / cell())));
+            used = C.objectHeaderCells + contentCells;
+          } else if (o.kind === 'array' || o.kind === 'set') {
+            used = C.arrayHeaderCells;
+            (o.elements || []).forEach(function (v) { used += valSpan(v); });
+          } else {
+            used = C.objectHeaderCells;
+            (o.fields || []).forEach(function (f) { used += valSpan(f.value); });
+          }
+          used += (C.alignCells - (used % C.alignCells)) % C.alignCells;
+          total += used;
+        });
+      } else if (Array.isArray(data)) {
+        data.forEach(function (it) { total += valSpan(it.value); });
+      } else {
+        Object.keys(data || {}).forEach(function (k) { total += valSpan(data[k]); });
+      }
+    });
+    return total;
+  }
+
   function loadTrace(data) {
     if (!data || !data.steps) return;
     state.trace = data;
     state.memory = normalizeMemory(data.meta || {});
-    mountZones(data.meta || {});
-    state.cfg = readConfig(data.meta);
+    state.cfg = readConfig(data.meta || {});
+    state.regions = normalizeRegions(data.meta || {});
+    (state.regions || []).forEach(function (r) { r.cols = effectiveCols(r, state.cfg); });
     // Adapters may supply per-step `regions` keyed by slot; mirror the first region of each
     // kind into legacy frames/heap/statics so cursor/transition helpers keep working.
     data.steps.forEach(function (s) {
@@ -738,6 +820,14 @@
         if (r.kind === 'bindings' && !s.statics) s.statics = s.regions[r.slot] || {};
       });
     });
+    // canvas capacity = peak of system-allocated cells (pages) observed during this run
+    state.peakCells = 0;
+    data.steps.forEach(function (s) {
+      var n = countStepUsedCells(s);
+      if (n > state.peakCells) state.peakCells = n;
+    });
+    mountZones(data.meta || {});
+    state.cfg = readConfig(data.meta);
     state.order = new Map();
     data.steps.forEach(function (s) {
       (state.regions || []).forEach(function (r) {
@@ -773,7 +863,7 @@
     $('empty').hidden = true;
     if ($('canvasToolbar')) $('canvasToolbar').hidden = false;
     if ($('canvasHint')) $('canvasHint').hidden = false;
-    if ($('memStatus')) $('memStatus').hidden = !state.memory;
+    if ($('memStatus')) $('memStatus').hidden = !(state.peakCells > 0);
     var m = /step=(\d+)/.exec(location.hash || '');
     state.step = m ? Math.min(data.steps.length - 1, Number(m[1])) : 0;
     render();
@@ -781,7 +871,7 @@
     view.x = 0;
     view.y = 0;
     requestAnimationFrame(function () {
-      fitWorld(!!state.memory);
+      fitWorld(Number(state.peakCells) > 0);
     });
   }
 
@@ -796,7 +886,7 @@
     if (!framesRaw.length) {
       // an empty region still shows one row of free memory blocks (no blank placeholder)
       body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
-      if (stat) stat.textContent = '0 帧 · 0/' + cols + ' 格 · 0B';
+      if (stat) stat.textContent = '0 帧 · 0/' + cellsText(cols);
       return 0;
     }
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
@@ -816,17 +906,20 @@
         var alloc = sets.allocSlots.has(key);
         var cls = 'rz slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
         var inner = '<div class="b-top"><span class="sl" title="帧内槽位 ' + li + '">槽 ' + li + '</span>'
-          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
           + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
           + '<div class="b-val">' + valHtml(l.value) + '</div>';
-        return blockHtml(cls, span, 'data-slot="local-' + idx + '-' + esc(l.name) + '"', inner);
+        var lAttrs = 'data-slot="local-' + idx + '-' + esc(l.name) + '" '
+          + cellMeta('变量 · ' + l.name, valTypeLabel(l.value) + ' = ' + shortVal(l.value), 'local', span);
+        return blockHtml(cls, span, lAttrs, inner);
       });
       var frameCells = C.frameHeaderCells + slotSum;
       used += frameCells;
-      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + C.frameHeaderBytes + 'B</span></div>'
+      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + cellsText(C.frameHeaderCells) + '</span></div>'
         + '<div class="b-main">' + esc(fname) + '</div>'
-        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + (frameCells * cell()) + 'B（' + frameCells + ' 格）</div>';
-      var headCell = blockHtml('rz fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, '', headInner);
+        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + cellsText(frameCells) + '</div>';
+      var headAttrs = cellMeta('栈帧头 · ' + fname, '方法 ' + f.method + '，源码第 ' + f.line + ' 行；局部变量 ' + (f.locals || []).length + ' 个', 'frame-head', C.frameHeaderCells);
+      var headCell = blockHtml('rz fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, headAttrs, headInner);
       html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
         + headCell + slotHtml.join('') + '</div>';
     });
@@ -837,7 +930,7 @@
     body.innerHTML = html + (free
       ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
       : '');
-    if (stat) stat.textContent = framesRaw.length + ' 帧 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+    if (stat) stat.textContent = framesRaw.length + ' 帧 · ' + used + '/' + cells + ' ' + unitLabel() + ' · ' + fmtBytes(used * cell());
     return used;
   }
 
@@ -849,7 +942,7 @@
     });
     if (!list.length) {
       body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
-      if (stat) stat.textContent = '0 对象 · 0/' + cols + ' 格 · 0B';
+      if (stat) stat.textContent = '0 对象 · 0/' + cellsText(cols);
       return 0;
     }
     var totalUsed = 0, html = '';
@@ -877,11 +970,12 @@
         var contentCells = Math.max(1, Math.min(cols, Math.ceil(bytes / cell())));
         var oh = C.objectHeaderCells;
         used = oh + contentCells;
-        pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '"',
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + C.objectHeaderBytes + 'B</span></div>'
+        pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '" '
+          + cellMeta('对象头 · ' + (o.type || 'str') + ' #' + oid, '字符串对象；内容 '+ raw + ' B', 'object-head', oh),
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + cellsText(oh) + '</span></div>'
           + '<div class="b-main">' + esc(o.type || 'str') + '<span class="otype-note">#' + esc(oid) + '</span></div>');
-        pushBlk(contentCells, 'oval', '',
-          '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + 'B → ' + contentCells + ' 格</span></div>'
+        pushBlk(contentCells, 'oval', cellMeta('字符串内容', disp, 'string-content', contentCells),
+          '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + ' B → ' + cellsText(contentCells) + '</span></div>'
           + '<div class="b-val"><span class="chip">' + esc(disp) + '</span></div>');
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
       } else if (o.kind === 'array' || o.kind === 'set') {
@@ -890,8 +984,9 @@
         var els = o.elements || [];
         var ah = C.arrayHeaderCells;
         used = ah;
-        pushBlk(ah, 'ohead', ' data-objhead="' + esc(oid) + '"',
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">' + (isSet ? '集合头 ' : '数组头 ') + C.arrayHeaderBytes + 'B</span></div>'
+        pushBlk(ah, 'ohead', ' data-objhead="' + esc(oid) + '" '
+          + cellMeta((isSet ? '集合头' : '数组头') + ' · ' + o.type + ' #' + oid, (isSet ? '元素数量 ' : '长度 ') + o.length, 'array-head', ah),
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">' + (isSet ? '集合头 ' : '数组头 ') + cellsText(ah) + '</span></div>'
           + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + ' · ' + (isSet ? '元素 ' : '长度 ') + o.length + '</span></div>');
         els.forEach(function (v, i) {
           var span = valSpan(v);
@@ -899,9 +994,11 @@
           var isCur = cur && cur.index === i;
           var cellChanged = sets.fields.has(oid + '.' + i);
           var cls = 'ecell' + (cellChanged ? ' changed' : '') + (isCur ? ' cursor' : '');
-          var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '');
+          var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '') + ' '
+            + cellMeta((isSet ? '集合元素 #' : '数组元素 [') + i + (isSet ? '' : ']') + ' · ' + o.type + ' #' + oid,
+              valTypeLabel(v) + ' = ' + shortVal(v), isSet ? 'set-element' : 'array-element', span);
           pushBlk(span, cls, attrs,
-            '<div class="b-top"><span class="sl">' + (isSet ? '#' : '[') + i + (isSet ? '' : ']') + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+            '<div class="b-top"><span class="sl">' + (isSet ? '#' : '[') + i + (isSet ? '' : ']') + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
             + '<div class="b-val">' + valHtml(v) + '</div>');
         });
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
@@ -909,16 +1006,19 @@
         var fields = o.fields || [];
         var oh2 = C.objectHeaderCells;
         used = oh2;
-        pushBlk(oh2, 'ohead', ' data-objhead="' + esc(oid) + '"',
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + C.objectHeaderBytes + 'B</span></div>'
+        pushBlk(oh2, 'ohead', ' data-objhead="' + esc(oid) + '" '
+          + cellMeta('对象头 · ' + o.type + ' #' + oid, '类型 ' + o.type + '；字段 ' + (o.fields || []).length + ' 个', 'object-head', oh2),
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + cellsText(oh2) + '</span></div>'
           + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + '</span></div>');
         fields.forEach(function (f, fi) {
           var span = valSpan(f.value);
           used += span;
           var changed = sets.fields.has(oid + '.' + f.name);
-          pushBlk(span, 'slot' + (changed ? ' changed' : ''), 'data-slot="field-' + esc(oid) + '-' + esc(f.name) + '"',
+          var fAttrs = 'data-slot="field-' + esc(oid) + '-' + esc(f.name) + '" '
+            + cellMeta('字段 · ' + o.type + ' #' + oid + '.' + f.name, valTypeLabel(f.value) + ' = ' + shortVal(f.value), 'field', span);
+          pushBlk(span, 'slot' + (changed ? ' changed' : ''), fAttrs,
             '<div class="b-top"><span class="sl" title="对象内字段格 ' + fi + '">格 ' + fi + '</span>'
-            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
             + '<div class="b-name">' + esc(f.name) + '</div>'
             + '<div class="b-val">' + valHtml(f.value) + '</div>');
         });
@@ -936,7 +1036,7 @@
       ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
       : '';
     body.innerHTML = html;
-    if (stat) stat.textContent = list.length + ' 对象 · ' + totalUsed + '/' + cells + ' 格 · ' + (totalUsed * cell()) + 'B';
+    if (stat) stat.textContent = list.length + ' 对象 · ' + totalUsed + '/' + cells + ' ' + unitLabel() + ' · ' + fmtBytes(totalUsed * cell());
     return totalUsed;
   }
 
@@ -949,7 +1049,7 @@
     }
     if (!entries.length) {
       body.innerHTML = repeatFree(1, 'rz');
-      if (stat) stat.textContent = '0 项 · 0/1 格 · 0B';
+      if (stat) stat.textContent = '0 项 · 0/' + cellsText(1);
       return 0;
     }
     var label = esc((region.tag || '').toLowerCase());
@@ -960,46 +1060,81 @@
       used += span;
       var changed = sets.statics.has(key);
       var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
-      var inner = '<div class="b-top"><span class="sl">' + label + '</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+      var inner = '<div class="b-top"><span class="sl">' + label + '</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
         + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
         + '<div class="b-val">' + valHtml(val) + '</div>';
-      html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, 'data-slot="binding-' + regionIndex + '-' + esc(key) + '"', inner);
+      var bAttrs = 'data-slot="binding-' + regionIndex + '-' + esc(key) + '" '
+        + cellMeta('绑定项 · ' + key, valTypeLabel(val) + ' = ' + shortVal(val), 'binding', span);
+      html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, bAttrs, inner);
     });
     body.innerHTML = html;
-    if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' 格 · ' + (used * cell()) + 'B';
+    if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' ' + unitLabel() + ' · ' + fmtBytes(used * cell());
     return used;
   }
 
-  var FREE_BLOCK_TARGET = 24;
   function renderFreeZone(usedCells) {
-    var m = state.memory;
-    if (!m) return;
-    var usedBytes = usedCells * cell();
-    var freeBytes = Math.max(0, m.maxBytes - usedBytes);
-    var pctUsed = m.maxBytes > 0 ? (usedBytes / m.maxBytes) * 100 : 0;
-    // coarse free blocks: at most 24 blocks (4 cols x 6 rows); each occupies one real cell slot
-    var blockBytes = Math.max(1, Math.ceil(m.maxBytes / FREE_BLOCK_TARGET));
-    var freeBlocks = freeBytes > 0 ? Math.max(1, Math.ceil(freeBytes / blockBytes)) : 0;
-    if (freeBlocks > FREE_BLOCK_TARGET) freeBlocks = FREE_BLOCK_TARGET;
+    var peak = Math.max(0, Number(state.peakCells) || 0);
+    var used = Math.max(0, Math.min(usedCells, peak));
+    var free = Math.max(0, peak - used);
+    var u = unitLabel();
     if ($('freeGrid')) {
       var html = '';
-      for (var i = 0; i < freeBlocks; i++) {
-        html += '<div class="cellblk rz free fblock" title="空闲内存块 #' + (i + 1) + ' · ≈ ' + fmtBytes(blockBytes) + '"><span>空闲</span></div>';
+      for (var i = 0; i < free; i++) {
+        html += '<div class="cellblk rz free fblock" '
+          + cellMeta('空闲内存 · 第 ' + (i + 1) + ' 个空闲' + u, '未存储数据（空闲' + u + '）', 'free-page', 1)
+          + '><span>空闲</span></div>';
       }
       $('freeGrid').innerHTML = html;
     }
     var status = $('memStatus');
     if (status) {
       status.hidden = false;
-      status.textContent = '最大内存 ' + fmtBytes(m.maxBytes)
-        + ' · 已分配 ' + fmtBytes(usedBytes)
-        + ' · 空闲 ' + fmtBytes(freeBytes)
-        + ' · 已用 ' + fmtPercent(pctUsed);
-      status.title = '运行时最大内存来源：' + m.source
-        + '\n空闲以 ' + freeBlocks + ' 个粗粒度内存块显示（1 块 ≈ ' + fmtBytes(blockBytes) + '）';
+      status.textContent = '1 ' + u + ' = ' + fmtBytes(cell())
+        + ' · 峰值分配 ' + peak + ' ' + u + '（' + fmtBytes(peak * cell()) + '）'
+        + ' · 本步已用 ' + used + ' ' + u
+        + ' · 空闲 ' + free + ' ' + u;
+      var tip = '单个格子 = 1 ' + u + ' = ' + fmtBytes(cell());
+      if (cfg().pageBytes) tip += '（操作系统内存管理最小单位：内存页 ' + cfg().pageBytes + ' B）';
+      if (state.memory) {
+        tip += '\n运行时最大内存上限：' + fmtBytes(state.memory.maxBytes) + '（' + state.memory.source + '）';
+      }
+      tip += '\n画布容量取本次运行期间系统实际分配页数的峰值（' + peak + ' ' + u + '）；点击任意格子可查看存放内容与格子大小。';
+      status.title = tip;
     }
     var fz = document.querySelector('#mem .freezone');
-    if (fz) fz.title = '空闲内存 ' + fmtBytes(freeBytes) + ' / 最大内存 ' + fmtBytes(m.maxBytes) + '（' + m.source + '）';
+    if (fz) {
+      fz.title = '空闲 ' + free + ' ' + u + ' / 峰值 ' + peak + ' ' + u
+        + (state.memory ? '（系统上限 ' + fmtBytes(state.memory.maxBytes) + ' · ' + state.memory.source + '）' : '');
+    }
+  }
+
+  // ---------------------------------------------------------------- cell inspector
+
+  var suppressCellClick = false;
+  function closeCellInspector() {
+    var box = $('cellInspector');
+    if (box) box.hidden = true;
+    document.querySelectorAll('#mem .cellblk.sel').forEach(function (el) { el.classList.remove('sel'); });
+  }
+  function openCellInspector(el) {
+    var box = $('cellInspector');
+    if (!box) return;
+    document.querySelectorAll('#mem .cellblk.sel').forEach(function (x) { x.classList.remove('sel'); });
+    el.classList.add('sel');
+    var span = Math.max(1, Number(el.getAttribute('data-cell-span')) || 1);
+    var zone = el.closest('.zone');
+    var zoneName = zone ? ((zone.querySelector('.zname') && zone.querySelector('.zname').textContent) || zone.getAttribute('data-region') || '') : '';
+    $('ciTitle').textContent = el.getAttribute('data-cell-title') || '内存格';
+    $('ciContent').textContent = el.getAttribute('data-cell-content') || '（无内容）';
+    var cellBytes = cell();
+    $('ciSize').textContent = cellsText(span) + ' = ' + fmtBytes(span * cellBytes)
+      + (span > 1 ? '（' + span + ' × ' + fmtBytes(cellBytes) + '）' : '');
+    $('ciRegion').textContent = zoneName || '—';
+    var c = cfg();
+    $('ciNote').textContent = c.pageBytes
+      ? '单个格子 = 操作系统内存管理最小单位（内存页）' + c.pageBytes + ' B（' + fmtBytes(c.pageBytes) + '）；格子内展示它实际存放的槽 / 字段 / 元素。'
+      : '单个格子大小由 meta.config.cellBytes 决定：' + fmtBytes(cellBytes) + '。';
+    box.hidden = false;
   }
 
   function render() {
@@ -1029,6 +1164,7 @@
     var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
 
     // Render every region exactly as declared by the adapter, in declared order.
+    closeCellInspector();
     var usedCells = 0;
     (state.regions || []).forEach(function (r, idx) {
       var body = document.querySelector('#mem [data-body-index="' + idx + '"]');
@@ -1044,7 +1180,7 @@
         body.parentElement.title = r.name + (stat && stat.textContent && stat.textContent !== '–' ? ' · ' + stat.textContent : '');
       }
     });
-    if (state.memory) renderFreeZone(usedCells);
+    if (Number(state.peakCells) > 0) renderFreeZone(usedCells);
 
     $('events').innerHTML = (s.events || []).map(function (e) {
       return '<span class="ev ' + esc(e.type) + '">' + esc(e.text) + '</span>';
@@ -1306,7 +1442,7 @@
       var popped = prev.frames[0];
       if (fr && popped) {
         var fc = frameCellsOf(popped);
-        ghostBox(fr, '回收栈帧 ' + popped.method + ' · ' + fc + ' 格 / ' + (fc * cell()) + 'B', '#5b9dff', 'ghost-frame', -18);
+        ghostBox(fr, '回收栈帧 ' + popped.method + ' · ' + fc + ' ' + unitLabel() + ' / ' + fmtBytes(fc * cell()), '#5b9dff', 'ghost-frame', -18);
       }
     }
 
@@ -1583,14 +1719,24 @@
     stageEl.addEventListener('dblclick', function () { fitWorld(!!state.memory); });
 
     var pointers = new Map();
-    var drag = null, pinch = null;
+    var drag = null, pinch = null, dragMoved = false;
     function ptDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
+    $('mem').addEventListener('click', function (e) {
+      if (suppressCellClick) { suppressCellClick = false; return; }
+      var cell = e.target.closest('.cellblk');
+      if (cell) openCellInspector(cell);
+    });
+    $('ciClose').addEventListener('click', function (e) { e.stopPropagation(); closeCellInspector(); });
+    stageEl.addEventListener('click', function (e) {
+      if (suppressCellClick) { suppressCellClick = false; return; }
+      if (!e.target.closest('.cellblk')) closeCellInspector();
+    });
     stageEl.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
         drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+        dragMoved = false;
         pinch = null;
         stageEl.classList.add('dragging');
       } else if (pointers.size === 2) {
@@ -1611,15 +1757,23 @@
         zoomAt(midX, midY, d / pinch.lastDist);
         pinch.lastDist = d;
       } else if (drag) {
-        view.x = drag.vx + (e.clientX - drag.x);
-        view.y = drag.vy + (e.clientY - drag.y);
-        applyView();
+        if (!dragMoved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) {
+          dragMoved = true;
+          try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        if (dragMoved) {
+          view.x = drag.vx + (e.clientX - drag.x);
+          view.y = drag.vy + (e.clientY - drag.y);
+          applyView();
+        }
       }
     });
     function endPointer(e) {
       pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
       if (pointers.size === 0) {
+        if (dragMoved) suppressCellClick = true;
+        dragMoved = false;
         drag = null;
         stageEl.classList.remove('dragging');
       } else if (pointers.size === 1) {
