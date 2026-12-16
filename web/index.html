@@ -69,12 +69,12 @@
     <div class="links">
       <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
       <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
-      <a class="btn" href="https://github.com/sumrainli/memviz">GitHub 源码</a>
+      <a class="btn" href="https://github.com/sumrainli/mem-viz">GitHub 源码</a>
     </div>
   </header>
 
   <div class="shot">
-    <img src="screenshot.svg" alt="memviz 内存板截图：左侧栈帧容器、中间堆对象与数组容器、右侧静态区">
+    <img src="screenshot.svg" alt="MemViz 内存板截图：左侧栈帧容器、中间堆对象与数组容器、右侧静态区">
   </div>
   <div class="cap">TraverseDemo 第 10 步：栈帧框内是它的变量；数组框内是数组头和连续的元素格；蓝 / 青绿 / 紫三色区分 STACK / HEAP / META。</div>
 
@@ -124,8 +124,8 @@
   <div class="two">
     <div>
       <p>依赖：JDK 17+（CI 使用 21，开发用 25）、Node 18+（仅生成内嵌预览）。</p>
-<pre><code>git clone https://github.com/sumrainli/memviz.git
-cd memviz
+<pre><code>git clone https://github.com/sumrainli/mem-viz.git
+cd mem-viz
 ./scripts/run.sh                    # ReferenceDemo
 ./scripts/run.sh RecursionDemo      # → out/preview-recursion.html
 JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
@@ -138,7 +138,7 @@ node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
         <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），消费统一 trace JSON</li>
         <li><code>samples/</code>：Java 教学示例源码</li>
       </ul>
-      <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/memviz#readme">README</a>。</p>
+      <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/mem-viz#readme">README</a>。</p>
     </div>
   </div>
 
@@ -150,7 +150,7 @@ node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
   </ul>
 
   <footer>
-    MIT License · <a href="https://github.com/sumrainli/memviz">sumrainli/memviz</a> ·
+    MIT License · <a href="https://github.com/sumrainli/mem-viz">sumrainli/mem-viz</a> ·
     统一 trace 模型：语言无关 · 教学近似（块大小由真实 JVM 配置推导；<code>#id</code> 是 JDI uniqueID，不是真实内存地址）。
   </footer>
 </div>

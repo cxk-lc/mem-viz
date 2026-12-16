@@ -11,11 +11,11 @@
 > TraverseDemo 第 10 步（Java adapter 产出）：栈帧框包住自己的变量；数组框包住数组头和连续元素格；蓝 / 青绿 / 紫区分 STACK / HEAP / META。
 
 **在线示例**（GitHub Pages 部署后可用，当前均为 Java adapter）：
-[数组遍历](https://sumrainli.github.io/memviz/preview-traverse.html) ·
-[递归压栈/弹栈](https://sumrainli.github.io/memviz/preview-recursion.html) ·
-[指针压缩开](https://sumrainli.github.io/memviz/preview-size.html) ·
-[指针压缩关](https://sumrainli.github.io/memviz/preview-size-nooops.html) ·
-[项目主页](https://sumrainli.github.io/memviz/)
+[数组遍历](https://sumrainli.github.io/mem-viz/preview-traverse.html) ·
+[递归压栈/弹栈](https://sumrainli.github.io/mem-viz/preview-recursion.html) ·
+[指针压缩开](https://sumrainli.github.io/mem-viz/preview-size.html) ·
+[指针压缩关](https://sumrainli.github.io/mem-viz/preview-size-nooops.html) ·
+[项目主页](https://sumrainli.github.io/mem-viz/)
 
 ## 状态与路线
 
@@ -28,7 +28,7 @@
 ## 目录
 
 ```
-memviz/
+mem-viz/
 ├── adapters/
 │   ├── README.md             # adapter 契约：如何为任意语言产出统一 trace JSON
 │   └── java/src/memviz/      # 首个 adapter：Java 追踪器（纯 JDK，无第三方依赖）
@@ -60,8 +60,8 @@ memviz/
 当前 Java adapter 依赖：JDK 17+（开发环境为 25，CI 用 21，`jdk.jdi` 模块自带）、Node 18+（仅用于生成内嵌预览）。查看器本身无依赖，可播放任意 adapter 产出的 trace JSON。
 
 ```bash
-git clone https://github.com/sumrainli/memviz.git
-cd memviz
+git clone https://github.com/sumrainli/mem-viz.git
+cd mem-viz
 ./scripts/run.sh                       # ReferenceDemo → out/trace.json + out/preview.html
 ./scripts/run.sh ArrayDemo             # → out/trace-ArrayDemo.json + out/preview-array.html
 ./scripts/run.sh SizeDemo              # → out/trace-SizeDemo.json + out/preview-size.html
