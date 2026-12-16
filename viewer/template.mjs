@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+const read = file => readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g,'\n');
 const json = value => JSON.stringify(value).replace(/</g,'\\u003c');
 
 // The server, downloaded files and the Pages site all use the same self-contained player.
