@@ -549,13 +549,16 @@ try {
 
   let internalSkips = 0;
   while (paused) {
-    const userFrames = (paused.callFrames || []).filter((f) => scriptIds.has(f.location.scriptId));
-    if (!userFrames.length) {
+    // A user frame can still be on the stack while Node handles console output.
+    // Step out of internal code instead of repeatedly snapshotting its caller.
+    const top = paused.callFrames?.[0];
+    if (!top || !scriptIds.has(top.location.scriptId)) {
       if (++internalSkips > 40) break;
       await send('Debugger.stepOut').catch(() => {});
       paused = await waitPaused(2500);
       continue;
     }
+    internalSkips = 0;
     const snap = await snapshot(paused);
     if (snap) {
       const prev = steps.length ? steps[steps.length - 1] : null;
