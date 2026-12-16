@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""MemViz Python adapter (basic / teaching model).
+
+Traces a single-file Python program line by line with sys.settrace and emits the
+language-neutral trace JSON consumed by viewer/index.html.
+
+Usage:
+    python3 adapters/python/memviz_py_adapter.py \
+        --source samples/python/traverse_demo.py --out out/trace-py-traverse.json \
+        [--max-steps 400] [--max-objects 200] [--timeout 10] [--verbose]
+
+Limitations (basic version): single file, traced on the main thread, only Python
+frames in the source file, primitives are int/float/bool (modelled as one 8-byte
+value slot), objects are lists / tuples / dicts / str / instances with __dict__.
+Wall-clock address values are never exposed: `id` in the trace is a logical ID
+allocated on first sight, not a real address. `meta.config` uses the teaching
+approximation documented in adapters/README.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import inspect
+import json
+import os
+import platform
+import signal
+import sys
+import time
+from datetime import datetime, timezone
+
+
+class StopTrace(Exception):
+    """Raised from the trace hook when a step / time limit is hit."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class Model:
+    """Teaching size model for CPython on a 64-bit platform (1 cell = 8 bytes)."""
+
+    def __init__(self) -> None:
+        self.config = {
+            "cellBytes": 8,
+            "arch": "64",
+            "endianness": sys.byteorder,
+            "compressedOops": False,
+            "referenceBytes": 8,
+            "objectHeaderBytes": 16,
+            "arrayHeaderBytes": 32,
+            "frameHeaderBytes": 16,
+            "objectAlignment": 16,
+            "typeBytes": {"int": 8, "float": 8, "bool": 8},
+            "runtime": "CPython " + platform.python_version(),
+            "note": (
+                "teaching approximation: 1 cell = 8B (64-bit word); 64-bit reference = 8B; "
+                "PyObject header = 16B; list/tuple header simplified to 32B; 16B alignment; "
+                "int/float are modelled as one 8B value slot (CPython ints are really objects)"
+            ),
+        }
+
+
+class PythonTracer:
+    def __init__(self, source_path: str, max_steps: int = 400, max_objects: int = 200,
+                 timeout: float = 10.0, verbose: bool = False):
+        self.source_path = os.path.abspath(source_path)
+        self.max_steps = max(1, max_steps)
+        self.max_objects = max(1, max_objects)
+        self.timeout = max(0.1, timeout)
+        self.verbose = verbose
+        self.filename = self.source_path
+        self.module_name = os.path.splitext(os.path.basename(source_path))[0]
+        self.steps: list[dict] = []
+        self.truncated = False
+        self.truncation_reason: str | None = None
+        self.id_map: dict[int, str] = {}
+        self.keep: list[object] = []          # keep objects alive so id() is never reused
+        self.model = Model()
+        self._prev_frame_ids: list[int] = []
+
+    # ------------------------------------------------------------ value model
+
+    def _oid(self, obj: object) -> str:
+        key = id(obj)
+        oid = self.id_map.get(key)
+        if oid is None:
+            oid = str(len(self.id_map) + 1)
+            self.id_map[key] = oid
+            self.keep.append(obj)
+        return oid
+
+    def _primitive(self, v: object) -> dict | None:
+        if isinstance(v, bool):
+            return {"kind": "primitive", "type": "bool", "value": "True" if v else "False"}
+        if isinstance(v, int):
+            return {"kind": "primitive", "type": "int", "value": str(v)}
+        if isinstance(v, float):
+            return {"kind": "primitive", "type": "float", "value": repr(v)}
+        return None
+
+    def _encode(self, v: object, heap: dict[str, dict]) -> dict:
+        if v is None:
+            return {"kind": "null"}
+        prim = self._primitive(v)
+        if prim is not None:
+            return prim
+
+        if isinstance(v, str):
+            oid = self._oid(v)
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": "str", "value": "…"}
+                heap[oid] = {
+                    "id": oid,
+                    "type": "str",
+                    "kind": "string",
+                    "display": json.dumps(v, ensure_ascii=False),
+                }
+            return {"kind": "ref", "type": "str", "id": oid,
+                    "display": json.dumps(v, ensure_ascii=False)}
+
+        if isinstance(v, (list, tuple)):
+            oid = self._oid(v)
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": type(v).__name__, "value": "…"}
+                rec = {"id": oid, "type": type(v).__name__, "kind": "array",
+                       "length": len(v), "elements": []}
+                heap[oid] = rec
+                rec["elements"] = [self._encode(e, heap) for e in v[:100]]
+            return {"kind": "ref", "type": type(v).__name__, "id": oid}
+
+        if isinstance(v, dict):
+            oid = self._oid(v)
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": "dict", "value": "…"}
+                rec = {"id": oid, "type": "dict", "kind": "object", "fields": []}
+                heap[oid] = rec
+                for k, val in list(v.items())[:40]:
+                    rec["fields"].append({"name": str(k), "value": self._encode(val, heap)})
+            return {"kind": "ref", "type": "dict", "id": oid}
+
+        if inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v):
+            return {"kind": "primitive", "type": type(v).__name__,
+                    "value": "<" + type(v).__name__ + ">"}
+
+        # user-defined instance with attributes
+        try:
+            attrs = vars(v)
+        except TypeError:
+            attrs = None
+        if attrs is not None:
+            oid = self._oid(v)
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": type(v).__name__, "value": "…"}
+                rec = {"id": oid, "type": type(v).__name__, "kind": "object", "fields": []}
+                heap[oid] = rec
+                for name, val in list(attrs.items())[:40]:
+                    if name.startswith("__"):
+                        continue
+                    rec["fields"].append({"name": name, "value": self._encode(val, heap)})
+            return {"kind": "ref", "type": type(v).__name__, "id": oid}
+
+        # fallback: keep the program runnable / trace readable
+        text = repr(v)
+        if len(text) > 40:
+            text = text[:37] + "..."
+        return {"kind": "primitive", "type": type(v).__name__, "value": text}
+
+    # ------------------------------------------------------------ snapshots
+
+    def _frame_chain(self, frame) -> list:
+        chain = []
+        cur = frame
+        while cur is not None:
+            if os.path.abspath(cur.f_code.co_filename) != self.filename:
+                break
+            chain.append(cur)
+            cur = cur.f_back
+        return chain
+
+    def _visible_locals(self, frame) -> list[tuple[str, object]]:
+        if frame.f_code.co_name == "<module>":
+            return []
+        out = []
+        for name, val in frame.f_locals.items():
+            if name.startswith("__") and name.endswith("__"):
+                continue
+            if inspect.ismodule(val) or inspect.isclass(val) or inspect.isroutine(val):
+                continue
+            out.append((name, val))
+        return out
+
+    def _snapshot(self, frame) -> tuple[list[dict], list[dict], dict, list[int]]:
+        heap: dict[str, dict] = {}
+        frames = []
+        frame_ids = []
+        for fr in self._frame_chain(frame):
+            frame_ids.append(id(fr))
+            name = fr.f_code.co_name
+            method = name if name != "<module>" else "<module>"
+            locals_ = [{"name": n, "value": self._encode(v, heap)}
+                       for n, v in self._visible_locals(fr)]
+            frames.append({
+                "class": self.module_name,
+                "method": method,
+                "line": fr.f_lineno,
+                "locals": locals_,
+            })
+
+        statics = {}
+        g = frame.f_globals
+        for name, val in g.items():
+            if name.startswith("__") and name.endswith("__"):
+                continue
+            if inspect.ismodule(val) or inspect.isclass(val) or inspect.isroutine(val):
+                continue
+            statics[name] = self._encode(val, heap)
+
+        heap_list = [heap[k] for k in sorted(heap, key=lambda x: int(x))]
+        return frames, heap_list, statics, frame_ids
+
+    # ------------------------------------------------------------ diffs / events
+
+    @staticmethod
+    def _val_text(v: dict) -> str:
+        if not v or v.get("kind") == "null":
+            return "null"
+        if v.get("kind") == "primitive":
+            return str(v.get("value", ""))
+        return v.get("display") or f'{v.get("type", "object")} #{v.get("id", "?")}'
+
+    @staticmethod
+    def _ev(etype: str, text: str, **extra) -> dict:
+        d = {"type": etype, "text": text}
+        for k, val in extra.items():
+            if val is not None:
+                d[k] = val
+        return d
+
+    def _diff(self, prev: dict | None, cur: dict,
+              prev_ids: list[int] | None, cur_ids: list[int]) -> list[dict]:
+        frames = cur["frames"]
+        if prev is None:
+            return [self._ev("start", "进入 " + frames[0]["method"] + "（Python 模块）")]
+        evs: list[dict] = []
+        pf, cf = prev["frames"], cur["frames"]
+        pids = prev_ids or []
+
+        pushed = False
+        returned = False
+        if cur_ids != pids:
+            if len(cur_ids) > len(pids) and cur_ids[len(cur_ids) - len(pids):] == pids:
+                pushed = True
+            elif len(cur_ids) < len(pids) and pids[len(pids) - len(cur_ids):] == cur_ids:
+                returned = True
+            elif cur_ids[0] not in pids:
+                pushed = True
+            elif pids and pids[0] not in cur_ids:
+                returned = True
+
+        if pushed:
+            callee = cf[0]
+            args = ", ".join(f'{l["name"]}={self._val_text(l["value"])}' for l in callee["locals"][:3])
+            evs.append(self._ev("call", f'调用 {callee["method"]}({args})', frame=0))
+        elif returned:
+            evs.append(self._ev("return", f'返回 {pf[0]["method"]}()'))
+
+        # Diff locals per frame identity: works for plain lines, calls (new frame has no old
+        # counterpart), and returns (the caller may have just received a return value).
+        prev_frames_by_id = {fid: fr for fid, fr in zip(pids, pf)}
+        for fi, (nf, fid) in enumerate(zip(cf, cur_ids)):
+            pframe = prev_frames_by_id.get(fid)
+            if pframe is None:
+                continue
+            oldmap = {l["name"]: l["value"] for l in pframe["locals"]}
+            for l in nf["locals"]:
+                old = oldmap.get(l["name"])
+                if old is None:
+                    evs.append(self._ev("local", f'新变量 {l["name"]} = {self._val_text(l["value"])}',
+                                        frame=fi, name=l["name"], to=self._val_text(l["value"])))
+                elif old != l["value"]:
+                    where = "" if fi == 0 else f'（{nf["method"]} 帧）'
+                    evs.append(self._ev("local",
+                                        f'变量 {l["name"]}{where}: {self._val_text(old)} → {self._val_text(l["value"])}',
+                                        frame=fi, name=l["name"],
+                                        **{"from": self._val_text(old), "to": self._val_text(l["value"])}))
+
+        prev_heap = {o["id"]: o for o in prev["heap"]}
+        for o in cur["heap"]:
+            p = prev_heap.get(o["id"])
+            if p is None:
+                evs.append(self._ev("new", f'创建 {o["type"]} #{o["id"]}', id=o["id"]))
+                continue
+            if o.get("fields") is not None and p.get("fields") is not None:
+                old_fields = {f["name"]: f["value"] for f in p["fields"]}
+                for f in o["fields"]:
+                    old = old_fields.get(f["name"])
+                    if old is not None and old != f["value"]:
+                        evs.append(self._ev("field",
+                                            f'{o["type"]} #{o["id"]}.{f["name"]}: '
+                                            f'{self._val_text(old)} → {self._val_text(f["value"])}',
+                                            id=o["id"], field=f["name"],
+                                            **{"from": self._val_text(old), "to": self._val_text(f["value"])}))
+            if o.get("elements") is not None and p.get("elements") is not None:
+                n = min(len(o["elements"]), len(p["elements"]))
+                for i in range(n):
+                    a, b = p["elements"][i], o["elements"][i]
+                    if a != b:
+                        evs.append(self._ev("field",
+                                            f'{o["type"]} #{o["id"]}[{i}]: '
+                                            f'{self._val_text(a)} → {self._val_text(b)}',
+                                            id=o["id"], field=str(i),
+                                            **{"from": self._val_text(a), "to": self._val_text(b)}))
+
+        for oid, o in prev_heap.items():
+            if oid not in {x["id"] for x in cur["heap"]}:
+                evs.append(self._ev("gc", f'对象 {o["type"]} #{oid} 不再可达（可被回收）', id=oid))
+
+        old_statics = prev.get("statics", {})
+        for name, value in cur["statics"].items():
+            old = old_statics.get(name)
+            if old is None:
+                evs.append(self._ev("static", f'全局变量 {name} = {self._val_text(value)}', name=name))
+            elif old != value:
+                evs.append(self._ev("static",
+                                    f'{name}: {self._val_text(old)} → {self._val_text(value)}',
+                                    name=name, **{"from": self._val_text(old), "to": self._val_text(value)}))
+        return evs
+
+    # ------------------------------------------------------------ tracing
+
+    def _record(self, frame, from_return: bool = False) -> None:
+        if len(self.steps) >= self.max_steps:
+            self.truncated = True
+            self.truncation_reason = "max-steps"
+            raise StopTrace("max-steps")
+        frames, heap, statics, frame_ids = self._snapshot(frame)
+        if not frames:
+            return
+        line = frame.f_lineno
+        prev = self.steps[-1] if self.steps else None
+        if prev is not None:
+            # At a return event the call result is not assigned in the caller yet, so a
+            # freshly created object may temporarily look unreachable. Skip that transient
+            # parent snapshot; the next line event captures the assignment atomically.
+            if from_return and frame.f_code.co_name != "<module>" and len(heap) < len(prev["heap"]):
+                return
+            # return events can produce the same parent snapshot as a following line event
+            if (prev["line"] == line and prev["frames"] == frames
+                    and prev["heap"] == heap and prev["statics"] == statics):
+                self._prev_frame_ids = frame_ids
+                return
+        cur = {
+            "line": frame.f_lineno,
+            "cls": self.module_name,
+            "method": frames[0]["method"],
+            "frames": frames,
+            "heap": heap,
+            "statics": statics,
+        }
+        cur["index"] = len(self.steps)
+        cur["events"] = self._diff(prev, cur, self._prev_frame_ids, frame_ids)
+        self._prev_frame_ids = frame_ids
+        self.steps.append(cur)
+        if self.verbose:
+            print(f'#{cur["index"]:>3} L{cur["line"]} {cur["method"]}'
+                  f' frames={len(frames)} heap={len(heap)}', file=sys.stderr)
+
+    @staticmethod
+    def _is_class_body(frame) -> bool:
+        # Class bodies (code name = class name) and module code have no CO_OPTIMIZED;
+        # regular functions have it set. We skip class-body frames altogether.
+        return (frame.f_code.co_name != "<module>"
+                and (frame.f_code.co_flags & inspect.CO_OPTIMIZED) == 0)
+
+    def _trace(self, frame, event, arg):
+        try:
+            if os.path.abspath(frame.f_code.co_filename) != self.filename:
+                return None
+            if self._is_class_body(frame):
+                return None
+            if event == "line":
+                self._record(frame)
+            elif event == "return":
+                parent = frame.f_back
+                if (parent is not None and frame.f_code.co_name != "<module>"
+                        and os.path.abspath(parent.f_code.co_filename) == self.filename
+                        and not self._is_class_body(parent)):
+                    # Capture the pop right when it happens: Python does not emit another
+                    # line event on the caller for single-line `return f(...)` chains.
+                    self._record(parent, from_return=True)
+            return self._trace
+        except StopTrace:
+            raise
+        except Exception as exc:  # never crash the user program because of tracing
+            if self.verbose:
+                print(f"[memviz] trace error: {exc}", file=sys.stderr)
+            return self._trace
+
+    def _alarm(self, signum, frame):
+        self.truncated = True
+        self.truncation_reason = "timeout"
+        raise StopTrace("timeout")
+
+    def run(self) -> dict:
+        with open(self.source_path, "r", encoding="utf-8") as fh:
+            source = fh.read()
+
+        glb = {
+            "__name__": "__main__",
+            "__file__": self.source_path,
+            "__builtins__": __builtins__,
+        }
+        try:
+            code = compile(source, self.source_path, "exec")
+        except SyntaxError as exc:
+            print(f"{self.source_path}:{exc.lineno}: SyntaxError: {exc.msg}", file=sys.stderr)
+            raise SystemExit(1)
+
+        started = time.time()
+        old_handler = None
+        can_alarm = hasattr(signal, "setitimer") and hasattr(signal, "SIGALRM")
+        if can_alarm:
+            old_handler = signal.signal(signal.SIGALRM, self._alarm)
+            signal.setitimer(signal.ITIMER_REAL, self.timeout)
+        sys.settrace(self._trace)
+        try:
+            exec(code, glb)
+        except StopTrace:
+            pass
+        except SystemExit:
+            pass
+        except BaseException as exc:
+            sys.settrace(None)
+            if can_alarm:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                if old_handler is not None:
+                    signal.signal(signal.SIGALRM, old_handler)
+            print(f"{self.source_path}: runtime error: {type(exc).__name__}: {exc}", file=sys.stderr)
+            raise SystemExit(1)
+        finally:
+            sys.settrace(None)
+            if can_alarm:
+                signal.setitimer(signal.ITIMER_REAL, 0)
+                if old_handler is not None:
+                    signal.signal(signal.SIGALRM, old_handler)
+
+        meta = {
+            "mainClass": os.path.basename(self.source_path),
+            "language": "python",
+            "adapter": "python-settrace",
+            "runtime": platform.python_version(),
+            "stepCount": len(self.steps),
+            "truncated": self.truncated,
+            "truncationReason": self.truncation_reason,
+            "elapsedMs": int((time.time() - started) * 1000),
+            "source": source,
+            "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+            "config": self.model.config,
+        }
+        return {"meta": meta, "steps": self.steps}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="MemViz Python adapter (basic)")
+    ap.add_argument("--source", required=True, help="single-file Python source to trace")
+    ap.add_argument("--out", required=True, help="output trace JSON path")
+    ap.add_argument("--max-steps", type=int, default=400)
+    ap.add_argument("--max-objects", type=int, default=200)
+    ap.add_argument("--timeout", type=float, default=10.0, help="wall-clock limit in seconds")
+    ap.add_argument("--verbose", action="store_true")
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.source):
+        print(f"source not found: {args.source}", file=sys.stderr)
+        raise SystemExit(2)
+    tracer = PythonTracer(args.source, max_steps=args.max_steps,
+                          max_objects=args.max_objects, timeout=args.timeout,
+                          verbose=args.verbose)
+    trace = tracer.run()
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(trace, fh, ensure_ascii=False, separators=(",", ":"))
+    print(f'traced {trace["meta"]["mainClass"]}: {trace["meta"]["stepCount"]} steps'
+          + (" (truncated)" if trace["meta"]["truncated"] else ""), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

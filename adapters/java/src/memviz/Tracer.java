@@ -198,6 +198,8 @@ public class Tracer {
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("mainClass", mainClass);
+        meta.put("language", "java");
+        meta.put("adapter", "java-jdi");
         meta.put("stepCount", steps.size());
         meta.put("truncated", truncated);
         meta.put("source", source);
@@ -253,10 +255,12 @@ public class Tracer {
         int arrHeader = mark + klass + 4;     // + array length (int)
 
         Map<String, Object> c = new LinkedHashMap<>();
+        c.put("cellBytes", 4);
         c.put("arch", is64 ? "64" : "32");
         c.put("compressedOops", coops);
         c.put("compressedClassPointers", ccp);
         c.put("objectAlignment", align);
+        c.put("frameHeaderBytes", 8);
         c.put("referenceBytes", ref);
         c.put("klassBytes", klass);
         c.put("markWordBytes", mark);

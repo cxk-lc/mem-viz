@@ -2,28 +2,26 @@
 
 一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的 **64 格内存板**。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
 
-- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器只消费 trace JSON（schema 见下文）。
-- **当前已接入**：首个 adapter **Java**（`adapters/java`，JDK JDI 真实执行追踪）。6 份示例都是 Java。
-- **规划中**：Python（`sys.settrace`）、C / C++（调试器 + DWARF）、JavaScript 等 adapter 按 [adapters/README.md](adapters/README.md) 的契约接入同一份 trace JSON 与同一个查看器；**新增一门语言 = 新增一个 adapter**。
+- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时（schema 见下文）。
+- **已接入 adapter**：
+  - **Java**（`adapters/java`，JDK JDI 真实执行追踪）——6 份示例；
+  - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——3 份示例（遍历、递归、引用与对象）。
+- **规划中**：C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript 等 adapter 按 [adapters/README.md](adapters/README.md) 的契约接入同一份 trace JSON 与同一个查看器；**新增一门语言 = 新增一个 adapter**。
 
 ![内存板预览](docs/preview.svg)
 
 > TraverseDemo 第 10 步（Java adapter 产出）：栈帧框包住自己的变量；数组框包住数组头和连续元素格；蓝 / 青绿 / 紫区分 STACK / HEAP / META。
 
-**在线示例**（GitHub Pages 部署后可用，当前均为 Java adapter）：
-[数组遍历](https://memviz.movtrue.com/preview-traverse.html) ·
-[递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) ·
-[指针压缩开](https://memviz.movtrue.com/preview-size.html) ·
-[指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html) ·
-[项目主页](https://memviz.movtrue.com/)
+**在线示例**（GitHub Pages）：
+Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
+Python：[遍历（游标 i）](https://memviz.movtrue.com/preview-py-traverse.html) · [递归 fact(4)](https://memviz.movtrue.com/preview-py-recursion.html) · [引用与对象](https://memviz.movtrue.com/preview-py-reference.html)
+· [项目主页](https://memviz.movtrue.com/)
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪：栈帧 locals / `this`、可达堆图、静态字段、事件 diff、操作数栈桥接）；
-  语言无关查看器（容器包住自己的格子、按目标运行时配置跨格、压栈 / 弹栈 / 入堆动画、移动 token、数组游标、悬停高亮）；
-  6 份 Java 示例（含关闭指针压缩对照）；GitHub Actions CI 自动回归 trace 与预览。
-- **下一步（进行中）**：Web 在线编程环境（页面内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接）；整理 adapter 契约与多语言示例目录。
-- **之后**：Python / C / JavaScript adapter；更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、帧 locals/全局变量、对象/列表/字典/字符串堆图、返回逐帧弹栈）；语言无关查看器（容器包住自己的格子、按 `meta.config` 跨格、压栈 / 弹栈 / 入堆动画、移动 token、数组游标、悬停高亮）；9 份示例 + 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **下一步（进行中）**：Web 在线编程环境（页面内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接）；完善 Python adapter（dict/set/闭包深入、类属性、生成器等）。
+- **之后**：C / C++、JavaScript / TypeScript adapter；更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
 
 ## 目录
 
@@ -31,21 +29,27 @@
 mem-viz/
 ├── adapters/
 │   ├── README.md             # adapter 契约：如何为任意语言产出统一 trace JSON
-│   └── java/src/memviz/      # 首个 adapter：Java 追踪器（纯 JDK，无第三方依赖）
-│       ├── Tracer.java       # CLI：编译 → JDWP 启动 → JDI 单步 → 输出 trace
-│       ├── Snapshotter.java  # 单步快照：栈帧 locals/this、可达堆图、静态字段
-│       ├── Val / FrameInfo / HeapObj / LocalVar / Snapshot
-│       └── Json.java         # 极简 JSON 序列化
-├── samples/                  # Java adapter 的教学示例源码
+│   ├── java/src/memviz/      # Java adapter（纯 JDK，无第三方依赖）
+│   │   ├── Tracer.java       # CLI：编译 → JDWP 启动 → JDI 单步 → 输出 trace
+│   │   ├── Snapshotter.java  # 单步快照：栈帧 locals/this、可达堆图、静态字段
+│   │   ├── Val / FrameInfo / HeapObj / LocalVar / Snapshot
+│   │   └── Json.java         # 极简 JSON 序列化
+│   └── python/memviz_py_adapter.py  # Python adapter（基础版）：sys.settrace 行级追踪
+├── samples/                  # Java adapter 示例
 │   ├── ReferenceDemo.java    # 构造器、别名引用、字段修改、静态字段、置 null
 │   ├── ArrayDemo.java        # 数组创建、逐格写入、for 遍历（索引游标移动）
 │   ├── SizeDemo.java         # int/long/double/boolean 变量与对象、静态 long（块跨度差异）
 │   ├── RecursionDemo.java    # fact(4) 递归——5 帧逐层压栈、逐层弹栈
 │   └── TraverseDemo.java     # 求最大值与和的 for 遍历——游标 i 1→3、max/sum 变化
+├── samples/python/           # Python adapter 示例
+│   ├── traverse_demo.py      # list 创建 + for 遍历（游标 i 1→3）
+│   ├── recursion_demo.py     # fact(4) 递归——6 帧逐层压栈、逐帧弹栈
+│   └── reference_demo.py     # 对象(User)、别名引用、字段修改、置 None
 ├── viewer/
-│   ├── index.html            # 语言无关的内存板查看器（容器嵌套 + 按配置跨格 + 动画）
+│   ├── index.html            # 语言无关内存板查看器（容器嵌套 + 按配置跨格 + 动画）
 │   └── build-preview.mjs     # 把任意 trace.json 内嵌成自包含的 preview.html
 ├── scripts/run.sh            # Java adapter：编译 → 追踪示例 → 生成 preview
+├── scripts/run-python.sh     # Python adapter：追踪示例 → 生成 preview
 ├── scripts/verify.mjs        # 校验所有 trace 步数、config 与内嵌预览
 ├── web/index.html            # 演示站首页（GitHub Pages）
 ├── docs/preview.svg          # README 预览截图
@@ -57,7 +61,7 @@ mem-viz/
 
 ## 快速开始
 
-当前 Java adapter 依赖：JDK 17+（开发环境为 25，CI 用 21，`jdk.jdi` 模块自带）、Node 18+（仅用于生成内嵌预览）。查看器本身无依赖，可播放任意 adapter 产出的 trace JSON。
+依赖：JDK 17+（Java adapter；开发环境 25，CI 用 21）、Python 3.10+（Python adapter；CI 用 3.13）、Node 18+（仅用于生成内嵌预览，CI 用 22）。查看器本身无依赖，可播放任意 adapter 产出的 trace JSON。
 
 ```bash
 git clone https://github.com/sumrainli/mem-viz.git
@@ -165,6 +169,19 @@ value = { kind:"primitive", type, value } | { kind:"ref", type, id, display? } |
 事件类型：`start / call / return / local / field / static / new / gc / step`。
 完整的跨语言字段约定、不变量与新 adapter 接入步骤见 [adapters/README.md](adapters/README.md)。
 
+### Python adapter（基础版）
+
+```bash
+./scripts/run-python.sh traverse      # → out/trace-py-traverse.json + out/preview-py-traverse.html
+./scripts/run-python.sh recursion     # → out/trace-py-recursion.json + out/preview-py-recursion.html
+./scripts/run-python.sh reference     # → out/trace-py-reference.json + out/preview-py-reference.html
+node scripts/verify.mjs               # 校验全部 9 份 trace / 预览（6 Java + 3 Python）
+```
+
+- 采集：`sys.settrace` 行级事件（`line` / `return`），包含模块帧和函数帧（类体帧跳过）；局部变量取 `f_locals`，模块全局变量进静态区；从栈帧 locals 与全局变量做 BFS 可达性，支持 `str`、`list`、`tuple`、`dict` 与带 `__dict__` 的实例，循环引用安全。
+- 尺寸（教学近似，`meta.config`）：**1 格 = 8B**（64 位字）、引用 8B / 1 格、对象头 16B / 2 格、list 头简化为 32B / 4 格、帧头 16B / 2 格、16B 对齐、`int/float/bool` 各占 1 个 8B 值槽。查看器按每份 trace 的 `meta.config` 动态计算格宽与字节数，不写死 4B。
+- 已知限制（基础版）：单文件、主线程、仅追踪源文件内帧；`int/float` 简化成原始值槽（CPython 中它们实际上是对象）；不展示闭包 cell / 生成器内部结构 / 类属性（`__dict__` 之外的对象属性）；`id` 是首次出现顺序的逻辑 ID，不是真实地址；默认最多 400 步 / 200 对象 / 10 秒超时（触发则 `truncated: true`）。
+
 ## 当前 Java adapter：语义与已知限制（教学近似模型）
 
 - **每步显示的是"即将执行第 `line` 行之前"的状态**（上一条语句已经生效）。
@@ -182,11 +199,11 @@ value = { kind:"primitive", type, value } | { kind:"ref", type, id, display? } |
 - **示例库**：值传递 vs 引用传递、GC 可达性、不可变 String 与常量池、ArrayList 扩容、`equals` vs `==`、二维数组多游标。
 - **查看器**：时间轴步骤缩略图、点击变量聚焦引用链、二维布局适配小屏。
 - **数据层**：多文件源码、方法返回值展示（`MethodExitEvent` 可拿到返回值）、多线程切换。
-- **语言适配器**：完成 Web 在线环境后，按 [adapters/README.md](adapters/README.md) 依次接 Python（`sys.settrace`）、C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript。
+- **语言适配器**：按 [adapters/README.md](adapters/README.md) 完善 Python（dict/set、闭包、类属性、生成器），再接 C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript。
 - **形态**：Web 主产品稳定后，再做 VS Code 扩展薄壳（调用本地 adapter + Webview 复用 viewer）；IntelliJ 插件按需再评估。
 
 ## 开发与维护
 
-- 修改 adapter / viewer 后运行 `./scripts/run.sh <示例>` 重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上，CI 会在 JDK 21 下重新生成并校验全部 6 份 Java 示例。
+- 修改 adapter / viewer 后：Java 运行 `./scripts/run.sh <示例>`，Python 运行 `./scripts/run-python.sh <示例>`，重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上。CI 在 JDK 21 + Python 3.13 + Node 22 下重新生成并校验全部 9 份示例。
 - `.github/workflows/pages.yml` 在 `main` 分支更新后自动发布演示站到 GitHub Pages（`web/index.html` + `out/preview*.html` + 截图）。
 - 欢迎提 Issue / PR；新增语言或运行时按"加一个 adapter 产出同一份 trace JSON"的方向扩展。

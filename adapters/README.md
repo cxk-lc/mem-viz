@@ -19,6 +19,8 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 {
   "meta": {
     "mainClass": "Main",          // 入口：类名 / 模块名 / 脚本名
+    "language": "java",           // 可选：java / python / c / javascript …（用于查看器徽标）
+    "adapter": "java-jdi",        // 可选：适配器标识，显示在查看器顶部
     "stepCount": 16,              // 必须等于 steps.length
     "truncated": false,           // 超过步数上限时为 true
     "source": "…完整源码…",       // 查看器左侧源码区直接展示
@@ -27,7 +29,8 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
       "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
       "referenceBytes": 4,        // 引用 / 指针宽度（字节）
       "objectHeaderBytes": 12,    // 对象头字节
-      "arrayHeaderBytes": 16,     // 数组 / slice 头字节
+      "arrayHeaderBytes": 16,     // 数组 / slice / list 头字节
+      "frameHeaderBytes": 8,      // 栈帧头块字节（查看器按 ceil(frameHeaderBytes / cellBytes) 跨格）
       "objectAlignment": 8,       // 对象对齐（字节），未用尽的尾格显示“对齐 填充”
       "typeBytes": { "long": 8, "double": 8, "int": 4, "short": 2, "byte": 1, "char": 2, "boolean": 1 },
       "compressedOops": true,     // Java 兼容字段，可省略；省略时按 referenceBytes 推断
@@ -98,6 +101,14 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 - 配置：执行 `java -XX:+PrintFlagsFinal -version`（与目标相同参数）读取 `UseCompressedOops / UseCompressedClassPointers / ObjectAlignmentInBytes` 后写入 `meta.config`。
 - 运行：`./scripts/run.sh <示例>`（编译 adapter → 采集 `out/trace-*.json` → `viewer/build-preview.mjs` 生成自包含预览）。
 
+### 当前 Python adapter（基础版，已实现）
+
+- 位置：`adapters/python/memviz_py_adapter.py`（仅标准库，Python 3.10+）。
+- 采集：`sys.settrace` 的 `line` / `return` 事件（跳过类体帧），模块帧 + 用户函数帧一起入栈帧列表；局部变量取 `f_locals`，模块级全局变量进静态区；从栈帧/全局出发做可达性 BFS 收集 `str / list / tuple / dict / __dict__` 实例，循环引用安全；`return` 事件补齐逐帧弹栈（`return ... f(...)` 单行链也能看到逐层回收）。
+- 配置（教学近似，写入 `meta.config`）：`cellBytes: 8`（64 位字）、`referenceBytes: 8`（1 格）、`objectHeaderBytes: 16`（2 格）、`arrayHeaderBytes: 32`（list 简化头，4 格）、`frameHeaderBytes: 16`（2 格）、`objectAlignment: 16`、`typeBytes: { int: 8, float: 8, bool: 8 }`。
+- 运行：`./scripts/run-python.sh traverse|recursion|reference` → `out/trace-py-*.json` + `out/preview-py-*.html`。
+- 已知限制：单文件、主线程、仅源文件内帧；`int/float` 简化为 8B 原始值槽（CPython 里它们是对象）；不支持读取闭包 cell / 生成器帧 / `__slots__` 类属性（只读 `vars(obj)`）；`id` 为首次出现顺序的逻辑 ID，不是真实地址；默认 400 步 / 200 对象 / 10 秒，超限置 `truncated: true`。
+
 ## 4. 接入新语言的建议顺序
 
 1. 先实现“单步快照 + 变量 / 引用 / 堆图”跑通一份 `trace.json`，用 `node viewer/build-preview.mjs <trace.json> <out.html>` 直接在查看器里看效果。
@@ -108,9 +119,10 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 | 语言 | 采集机制 | 说明 |
 |---|---|---|
-| Python | `sys.settrace` + 帧 locals / `id()` / `gc.get_referents` | 最快补齐多语言；引用是对象 ID 而非地址 |
+| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **基础版已实现**（`adapters/python`）；引用是逻辑 ID 而非地址 |
 | C / C++ | GDB/MI 或 LLDB 调试器 + DWARF | 可展示真实指针地址、字节偏移、结构体布局 |
 | JavaScript / TypeScript | Node inspector / V8 堆快照或插桩 | 对象与闭包、原型链可视化 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 已知的查看器泛化待办：静态区目前固定 1 列 8 格、`typeBytes` 是可选补充字段、地址展示（C 指针地址 vs Java 逻辑 `#id`）的 UI 尚未区分；新语言 adapter 可按现有字段先跑通，再一起把这些差异做成通用能力。
+> 查看器现已支持按 `meta.config.cellBytes / frameHeaderBytes / typeBytes` 动态换算格数与字节（Java 4B 格、Python 8B 格共用同一份 viewer）。
+> 仍需泛化的待办：静态区固定 1 列 8 格、地址展示（C 指针地址 vs Java/Python 逻辑 `#id`）的 UI 尚未区分、并发/线程视图未建模；新语言 adapter 可按现有字段先跑通，再一起补齐。

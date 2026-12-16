@@ -213,7 +213,7 @@
 </head>
 <body>
 <header>
-  <div class="brand">MemViz<span class="tag">运行时内存板 · 当前适配器 Java/JDI</span></div>
+  <div class="brand">MemViz<span class="tag" id="adapterTag">运行时内存板</span></div>
   <div class="meta" id="meta"></div>
   <div class="controls">
     <button id="prev" title="上一步 (←)">◀</button>
@@ -252,7 +252,7 @@
 
 <footer id="events"></footer>
 
-<script id="trace-data" type="application/json">{"meta":{"mainClass":"ReferenceDemo","stepCount":16,"truncated":false,"source":"class User {\n    String name;\n    int age;\n\n    User(String name, int age) {\n        this.name = name;\n        this.age = age;\n    }\n}\n\npublic class ReferenceDemo {\n    static int created = 0;\n\n    static void birthday(User u) {\n        u.age = u.age + 1;\n        created = created + 1;\n    }\n\n    public static void main(String[] args) {\n        int count = 3;\n        User user = new User(\"Tom\", 20);\n        User alias = user;\n        alias.name = \"Jerry\";\n        birthday(user);\n        alias = null;\n        System.out.println(user.name + \" age=\" + user.age + \" count=\" + count + \" created=\" + created);\n    }\n}\n","generatedAt":"2026-12-16T07:07:48.190460Z","config":{"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":20,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":20,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":21,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 count = 3","frame":0,"name":"count","to":"3"}]},{"index":2,"line":5,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":5,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"null"}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"call","text":"调用 构造方法 User(name = \"Tom\", age = 20)","frame":0},{"type":"new","text":"创建 String #40","id":"40"},{"type":"new","text":"创建 User #41","id":"41"}]},{"index":3,"line":6,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":6,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"null"}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"step","text":"到达第 6 行（\u003cinit>）"}]},{"index":4,"line":7,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":7,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.name: null → \"Tom\"","id":"41","field":"name","from":"null","to":"\"Tom\""}]},{"index":5,"line":8,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":8,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.age: 0 → 20","id":"41","field":"age","from":"0","to":"20"}]},{"index":6,"line":21,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"return","text":"返回 main()"}]},{"index":7,"line":22,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":22,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 user = User #41","frame":0,"name":"user","to":"User #41"}]},{"index":8,"line":23,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":23,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 alias = User #41","frame":0,"name":"alias","to":"User #41"}]},{"index":9,"line":24,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.name: \"Tom\" → \"Jerry\"","id":"41","field":"name","from":"\"Tom\"","to":"\"Jerry\""},{"type":"new","text":"创建 String #43","id":"43"},{"type":"gc","text":"对象 String #40 不再可达（可被回收）","id":"40"}]},{"index":10,"line":15,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":15,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"call","text":"调用 birthday(u = User #41)","frame":0}]},{"index":11,"line":16,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":16,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.age: 20 → 21","id":"41","field":"age","from":"20","to":"21"}]},{"index":12,"line":17,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":17,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"static","text":"ReferenceDemo.created: 0 → 1","name":"ReferenceDemo.created","from":"0","to":"1"}]},{"index":13,"line":25,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":25,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"return","text":"返回 main()"}]},{"index":14,"line":26,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":26,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"null"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"local","text":"变量 alias: User #41 → null","frame":0,"name":"alias","from":"User #41","to":"null"}]},{"index":15,"line":27,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":27,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"null"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"step","text":"到达第 27 行（main）"}]}]}</script>
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"ReferenceDemo","language":"java","adapter":"java-jdi","stepCount":16,"truncated":false,"source":"class User {\n    String name;\n    int age;\n\n    User(String name, int age) {\n        this.name = name;\n        this.age = age;\n    }\n}\n\npublic class ReferenceDemo {\n    static int created = 0;\n\n    static void birthday(User u) {\n        u.age = u.age + 1;\n        created = created + 1;\n    }\n\n    public static void main(String[] args) {\n        int count = 3;\n        User user = new User(\"Tom\", 20);\n        User alias = user;\n        alias.name = \"Jerry\";\n        birthday(user);\n        alias = null;\n        System.out.println(user.name + \" age=\" + user.age + \" count=\" + count + \" created=\" + created);\n    }\n}\n","generatedAt":"2026-12-16T07:59:05.938170Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":20,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":20,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":21,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 count = 3","frame":0,"name":"count","to":"3"}]},{"index":2,"line":5,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":5,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"null"}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"call","text":"调用 构造方法 User(name = \"Tom\", age = 20)","frame":0},{"type":"new","text":"创建 String #40","id":"40"},{"type":"new","text":"创建 User #41","id":"41"}]},{"index":3,"line":6,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":6,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"null"}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"step","text":"到达第 6 行（\u003cinit>）"}]},{"index":4,"line":7,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":7,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"0"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.name: null → \"Tom\"","id":"41","field":"name","from":"null","to":"\"Tom\""}]},{"index":5,"line":8,"cls":"User","method":"\u003cinit>","frames":[{"class":"User","method":"\u003cinit>","line":8,"locals":[{"name":"this","value":{"kind":"ref","type":"User","id":"41"}},{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"40","type":"String","kind":"string","display":"\"Tom\""},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.age: 0 → 20","id":"41","field":"age","from":"0","to":"20"}]},{"index":6,"line":21,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":21,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"return","text":"返回 main()"}]},{"index":7,"line":22,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":22,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 user = User #41","frame":0,"name":"user","to":"User #41"}]},{"index":8,"line":23,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":23,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"40","display":"\"Tom\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"40","type":"String","kind":"string","display":"\"Tom\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"local","text":"新变量 alias = User #41","frame":0,"name":"alias","to":"User #41"}]},{"index":9,"line":24,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.name: \"Tom\" → \"Jerry\"","id":"41","field":"name","from":"\"Tom\"","to":"\"Jerry\""},{"type":"new","text":"创建 String #43","id":"43"},{"type":"gc","text":"对象 String #40 不再可达（可被回收）","id":"40"}]},{"index":10,"line":15,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":15,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"20"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"call","text":"调用 birthday(u = User #41)","frame":0}]},{"index":11,"line":16,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":16,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"0"}},"events":[{"type":"field","text":"User #41.age: 20 → 21","id":"41","field":"age","from":"20","to":"21"}]},{"index":12,"line":17,"cls":"ReferenceDemo","method":"birthday","frames":[{"class":"ReferenceDemo","method":"birthday","line":17,"locals":[{"name":"u","value":{"kind":"ref","type":"User","id":"41"}}]},{"class":"ReferenceDemo","method":"main","line":24,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"static","text":"ReferenceDemo.created: 0 → 1","name":"ReferenceDemo.created","from":"0","to":"1"}]},{"index":13,"line":25,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":25,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"ref","type":"User","id":"41"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"return","text":"返回 main()"}]},{"index":14,"line":26,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":26,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"null"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"local","text":"变量 alias: User #41 → null","frame":0,"name":"alias","from":"User #41","to":"null"}]},{"index":15,"line":27,"cls":"ReferenceDemo","method":"main","frames":[{"class":"ReferenceDemo","method":"main","line":27,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"user","value":{"kind":"ref","type":"User","id":"41"}},{"name":"alias","value":{"kind":"null"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"41","type":"User","kind":"object","fields":[{"name":"name","value":{"kind":"ref","type":"String","id":"43","display":"\"Jerry\""}},{"name":"age","value":{"kind":"primitive","type":"int","value":"21"}}]},{"id":"43","type":"String","kind":"string","display":"\"Jerry\""}],"statics":{"ReferenceDemo.created":{"kind":"primitive","type":"int","value":"1"}},"events":[{"type":"step","text":"到达第 27 行（main）"}]}]}</script>
 <script>
 (function () {
   'use strict';
@@ -260,10 +260,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var PALETTE = ['#5b9dff', '#35b8a6', '#f2b84b', '#a78bfa', '#ff8a7a', '#45c97c', '#f472b6', '#38bdf8'];
   var NEUTRAL = '#8a94a7';
-  var CELL = 4;                 // one memory cell = 4 bytes (one 32-bit slot)
   var STACK_COLS = 3, HEAP_COLS = 4;   // vertical bands: 3 + 4 + 1 = 8 cols; 8 rows -> 64 cells
   var STACK_BASE = 24, HEAP_BASE = 32, STATIC_BASE = 8; // cells per region (24 + 32 + 8 = 64)
-  var PAD_INNER = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 4B</div>';
   var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null };
 
   // ---------------------------------------------------------------- helpers
@@ -303,48 +301,57 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  // ---------------------------------------------------------------- size model (from probed JVM config)
+  // ---------------------------------------------------------------- size model (from adapter config)
 
   function isWide(t) { return t === 'long' || t === 'double'; }
 
   function readConfig(meta) {
     var c = (meta && meta.config) || {};
+    var cellB = Math.max(1, Number(c.cellBytes) || 4);
     var coops = c.compressedOops !== false;
     var refB = Number(c.referenceBytes) || (coops ? 4 : 8);
     var objH = Number(c.objectHeaderBytes) || (coops ? 12 : 16);
     var arrH = Number(c.arrayHeaderBytes) || (coops ? 16 : 20);
+    var frameH = Number(c.frameHeaderBytes) || 8;
     var align = Number(c.objectAlignment) || 8;
     return {
+      cellBytes: cellB,
       compressedOops: coops,
       compressedClassPointers: c.compressedClassPointers !== false && coops,
       referenceBytes: refB,
-      refCells: Math.ceil(refB / CELL),
+      refCells: Math.ceil(refB / cellB),
       objectHeaderBytes: objH,
-      objectHeaderCells: Math.ceil(objH / CELL),
+      objectHeaderCells: Math.ceil(objH / cellB),
       arrayHeaderBytes: arrH,
-      arrayHeaderCells: Math.ceil(arrH / CELL),
+      arrayHeaderCells: Math.ceil(arrH / cellB),
+      frameHeaderBytes: frameH,
+      frameHeaderCells: Math.max(1, Math.ceil(frameH / cellB)),
       objectAlignment: align,
-      alignCells: Math.max(1, Math.round(align / CELL)),
+      alignCells: Math.max(1, Math.round(align / cellB)),
       typeBytes: c.typeBytes || null
     };
   }
 
   function cfg() {
     return state.cfg || {
-      referenceBytes: 4, refCells: 1, objectHeaderBytes: 12, objectHeaderCells: 3,
-      arrayHeaderBytes: 16, arrayHeaderCells: 4, objectAlignment: 8, alignCells: 2,
-      compressedOops: true, compressedClassPointers: true
+      cellBytes: 4, referenceBytes: 4, refCells: 1,
+      objectHeaderBytes: 12, objectHeaderCells: 3,
+      arrayHeaderBytes: 16, arrayHeaderCells: 4,
+      frameHeaderBytes: 8, frameHeaderCells: 2,
+      objectAlignment: 8, alignCells: 2,
+      compressedOops: true, compressedClassPointers: true, typeBytes: null
     };
   }
 
+  function cell() { return Math.max(1, Number(cfg().cellBytes) || 4); }
   function refCells() { return cfg().refCells; }
 
   // Cell width of a primitive type: adapter may declare `meta.config.typeBytes`
-  // (e.g. { "long": 8, "double": 8, "int": 4 }); otherwise fall back to Java defaults.
+  // (e.g. { "int": 8, "long": 8, "double": 8 }); otherwise fall back to 32/64-bit Java defaults.
   function typeCells(t) {
     var tw = cfg().typeBytes;
-    if (tw && tw[t] != null) return Math.max(1, Math.round(Number(tw[t]) / CELL));
-    return isWide(t) ? 2 : 1;
+    var bytes = (tw && tw[t] != null) ? Number(tw[t]) : (isWide(t) ? 8 : 4);
+    return Math.max(1, Math.ceil(bytes / cell()));
   }
 
   function valSpan(v) {
@@ -395,7 +402,8 @@
   function freeBlk(region) { return '<div class="cellblk free ' + region + '"><span>空闲</span></div>'; }
 
   function padBlk(region) {
-    return '<div class="cellblk pad ' + region + '">' + PAD_INNER + '</div>';
+    var inner = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 ' + cell() + 'B</div>';
+    return '<div class="cellblk pad ' + region + '">' + inner + '</div>';
   }
 
   function repeatFree(n, region) {
@@ -463,6 +471,7 @@
     state.cfg = readConfig(data.meta);
     var meta = data.meta || {};
     $('meta').textContent = (meta.mainClass || '') + ' · ' + data.steps.length + ' 步' + (meta.truncated ? ' · 已截断' : '');
+    if ($('adapterTag')) $('adapterTag').textContent = meta.adapter ? ('适配器 ' + meta.adapter) : '运行时内存板';
     buildCode(meta.source || '');
     $('slider').max = Math.max(0, data.steps.length - 1);
     $('mem').hidden = false;
@@ -503,7 +512,7 @@
     // ---------- STACK band: 3 cells wide, base 8 rows (24 cells) ----------
     // Every stack frame is ONE allocation container (blue box) that encloses its own frame-header cell
     // and its own variable slot cells. Frames stack downward: main first, callees appended below.
-    var stackCols = STACK_COLS;
+    var stackCols = Math.max(STACK_COLS, C.frameHeaderCells);
     var stackUsed = 0, stackHtml = '';
     frames.forEach(function (item) {
       var f = item.f, idx = item.idx;
@@ -520,17 +529,17 @@
         var alloc = sets.allocSlots.has(key);
         var cls = 'r-stack slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
         var inner = '<div class="b-top"><span class="sl" title="帧内槽位 ' + li + '">槽 ' + li + '</span>'
-          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
           + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
           + '<div class="b-val">' + valHtml(l.value) + '</div>';
         return blockHtml(cls, span, 'data-slot="local-' + idx + '-' + esc(l.name) + '"', inner);
       });
-      var frameCells = 2 + slotSum;
+      var frameCells = C.frameHeaderCells + slotSum;
       stackUsed += frameCells;
-      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 8B</span></div>'
+      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + C.frameHeaderBytes + 'B</span></div>'
         + '<div class="b-main">' + esc(fname) + '</div>'
-        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + (frameCells * CELL) + 'B（' + frameCells + ' 格）</div>';
-      var headCell = blockHtml('r-stack fhead' + (idx === 0 ? ' cur' : ''), 2, '', headInner);
+        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + (frameCells * cell()) + 'B（' + frameCells + ' 格）</div>';
+      var headCell = blockHtml('r-stack fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, '', headInner);
       stackHtml += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + stackCols + '">'
         + headCell + slotHtml.join('') + '</div>';
     });
@@ -540,7 +549,7 @@
     $('frames').innerHTML = stackHtml + (stackFree
       ? '<div class="freegrid" style="grid-template-columns:repeat(' + stackCols + ',minmax(0,1fr))">' + repeatFree(stackFree, 'r-stack') + '</div>'
       : '');
-    $('stackStat').textContent = framesRaw.length + ' 帧 · ' + stackUsed + '/' + stackCells + ' 格 · ' + (stackUsed * CELL) + 'B';
+    $('stackStat').textContent = framesRaw.length + ' 帧 · ' + stackUsed + '/' + stackCells + ' 格 · ' + (stackUsed * cell()) + 'B';
 
     // ---------- HEAP band: heapCols cells wide, base 8 rows ----------
     // Every object / array / string is ONE allocation container (colored box) that encloses its own
@@ -575,12 +584,12 @@
         var disp = o.display || '""';
         var raw = disp.replace(/^"|"$/g, '');
         var bytes = Math.max(1, raw.length);
-        var contentCells = Math.max(1, Math.min(heapCols, Math.ceil(bytes / CELL)));
+        var contentCells = Math.max(1, Math.min(heapCols, Math.ceil(bytes / cell())));
         var oh = C.objectHeaderCells;
         used = oh + contentCells;
         pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '"',
           '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + C.objectHeaderBytes + 'B</span></div>'
-          + '<div class="b-main">String<span class="otype-note">#' + esc(oid) + '</span></div>');
+          + '<div class="b-main">' + esc(o.type || 'str') + '<span class="otype-note">#' + esc(oid) + '</span></div>');
         pushBlk(contentCells, 'oval', '',
           '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + 'B → ' + contentCells + ' 格</span></div>'
           + '<div class="b-val"><span class="chip">' + esc(disp) + '</span></div>');
@@ -601,7 +610,7 @@
           var cls = 'ecell' + (cellChanged ? ' changed' : '') + (isCur ? ' cursor' : '');
           var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '');
           pushBlk(span, cls, attrs,
-            '<div class="b-top"><span class="sl">[' + i + ']</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+            '<div class="b-top"><span class="sl">[' + i + ']</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
             + '<div class="b-val">' + valHtml(v) + '</div>');
         });
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
@@ -618,7 +627,7 @@
           var changed = sets.fields.has(oid + '.' + f.name);
           pushBlk(span, 'slot' + (changed ? ' changed' : ''), 'data-slot="field-' + esc(oid) + '-' + esc(f.name) + '"',
             '<div class="b-top"><span class="sl" title="对象内字段格 ' + fi + '">格 ' + fi + '</span>'
-            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
             + '<div class="b-name">' + esc(f.name) + '</div>'
             + '<div class="b-val">' + valHtml(f.value) + '</div>');
         });
@@ -637,7 +646,7 @@
       ? '<div class="freegrid" style="grid-template-columns:repeat(' + heapCols + ',minmax(0,1fr))">' + repeatFree(heapFree, 'r-heap') + '</div>'
       : '';
     $('objs').innerHTML = heapHtml;
-    $('heapStat').textContent = heap.length + ' 对象 · ' + heapUsed + '/' + heapCells + ' 格 · ' + (heapUsed * CELL) + 'B';
+    $('heapStat').textContent = heap.length + ' 对象 · ' + heapUsed + '/' + heapCells + ' 格 · ' + (heapUsed * cell()) + 'B';
 
     // ---------- META band: single vertical column, base 8 cells (8 rows) ----------
     // Static fields are laid out top-to-bottom; long/double span 2 rows.
@@ -649,7 +658,7 @@
       staticUsed += span;
       var changed = sets.statics.has(key);
       var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
-      var inner = '<div class="b-top"><span class="sl">static</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+      var inner = '<div class="b-top"><span class="sl">static</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
         + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
         + '<div class="b-val">' + valHtml(val) + '</div>';
       staticHtml += blockHtmlV('r-static sfield' + (changed ? ' changed' : ''), span, 'data-slot="static-' + esc(key) + '"', inner);
@@ -657,7 +666,7 @@
     var staticCells = Math.max(STATIC_BASE, staticUsed);
     staticHtml += repeatFree(staticCells - staticUsed, 'r-static');
     $('statics').innerHTML = staticHtml;
-    $('staticStat').textContent = statics.length + ' 字段 · ' + staticUsed + '/' + staticCells + ' 格 · ' + (staticUsed * CELL) + 'B';
+    $('staticStat').textContent = statics.length + ' 字段 · ' + staticUsed + '/' + staticCells + ' 格 · ' + (staticUsed * cell()) + 'B';
 
     $('events').innerHTML = (s.events || []).map(function (e) {
       return '<span class="ev ' + esc(e.type) + '">' + esc(e.text) + '</span>';
@@ -862,7 +871,7 @@
   }
 
   function frameCellsOf(frame) {
-    var n = 2;
+    var n = cfg().frameHeaderCells;
     (frame.locals || []).forEach(function (l) { n += valSpan(l.value); });
     return n;
   }
@@ -917,7 +926,7 @@
       var popped = prev.frames[0];
       if (fr && popped) {
         var fc = frameCellsOf(popped);
-        ghostBox(fr, '回收栈帧 ' + popped.method + ' · ' + fc + ' 格 / ' + (fc * CELL) + 'B', '#5b9dff', 'ghost-frame', -18);
+        ghostBox(fr, '回收栈帧 ' + popped.method + ' · ' + fc + ' 格 / ' + (fc * cell()) + 'B', '#5b9dff', 'ghost-frame', -18);
       }
     }
 

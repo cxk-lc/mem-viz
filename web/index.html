@@ -64,10 +64,11 @@
       值如何沿格子移动、对象何时不可达。面向计算机系统课学生与编程初学者。
     </p>
     <p class="lead" style="font-size:14px;margin-top:6px">
-      当前已接入首个 adapter：<strong>Java（JDI 真实执行追踪）</strong>；Python / C / JavaScript 等 adapter 按 <code>adapters/README.md</code> 的契约接入。
+      已接入 adapter：<strong>Java（JDI 真实执行追踪）</strong> + <strong>Python（基础版，sys.settrace）</strong>；C / C++、JavaScript 等按 <code>adapters/README.md</code> 的契约接入同一份 trace JSON。
     </p>
     <div class="links">
       <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
+      <a class="btn" href="preview-py-traverse.html">Python 遍历示例</a>
       <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
       <a class="btn" href="https://github.com/sumrainli/mem-viz">GitHub 源码</a>
     </div>
@@ -78,7 +79,26 @@
   </div>
   <div class="cap">TraverseDemo 第 10 步：栈帧框内是它的变量；数组框内是数组头和连续的元素格；蓝 / 青绿 / 紫三色区分 STACK / HEAP / META。</div>
 
-  <h2>在线示例（当前 adapter：Java）</h2>
+  <h2>在线示例 · Python（基础版 adapter）</h2>
+  <div class="grid">
+    <a class="card" href="preview-py-traverse.html">
+      <div class="tag">Python · 列表遍历</div>
+      <div class="t">traverse_demo.py</div>
+      <div class="d">list [12,7,30,18] 求最大值与和：游标 i 在元素格间移动；1 格 = 8B，list 头 32B / 4 格。</div>
+    </a>
+    <a class="card" href="preview-py-recursion.html">
+      <div class="tag">Python · 递归</div>
+      <div class="t">recursion_demo.py</div>
+      <div class="d">fact(4) 逐层压栈到 6 帧（模块 + main + 4 层 fact），返回时逐帧弹栈、帧框残影上移消失。</div>
+    </a>
+    <a class="card" href="preview-py-reference.html">
+      <div class="tag">Python · 对象与引用</div>
+      <div class="t">reference_demo.py</div>
+      <div class="d">User("Tom", 20) 进堆、alias 指向同一对象、改字段 name / age、置 None 后对象不可达。</div>
+    </a>
+  </div>
+
+  <h2>在线示例 · Java（JDI adapter）</h2>
   <div class="grid">
     <a class="card" href="preview-traverse.html">
       <div class="tag">数组遍历</div>
@@ -116,7 +136,7 @@
   <ul>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
     <li><strong>彩色容器 = 分配单位</strong>：每个栈帧是一个蓝框，包住帧头与它的变量；每个对象 / 数组 / 字符串是一个带色框，数组元素格就在数组框内。</li>
-    <li><strong>块大小按目标 JVM 配置计算</strong>：1 格 = 4B，尺寸由 <code>java -XX:+PrintFlagsFinal</code> 的压缩指针 / 对象对齐设置推导。</li>
+    <li><strong>块大小按 adapter 写入的 <code>meta.config</code> 计算</strong>：Java 1 格 = 4B（由 JVM 压缩指针 / 对齐实测推导）；Python 1 格 = 8B（64 位字，引用 8B / 1 格、对象头 16B / 2 格、list 头 32B / 4 格）。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
 
@@ -126,17 +146,20 @@
       <p>依赖：JDK 17+（CI 使用 21，开发用 25）、Node 18+（仅生成内嵌预览）。</p>
 <pre><code>git clone https://github.com/sumrainli/mem-viz.git
 cd mem-viz
-./scripts/run.sh                    # ReferenceDemo
-./scripts/run.sh RecursionDemo      # → out/preview-recursion.html
+./scripts/run.sh TraverseDemo       # Java → out/preview-traverse.html
 JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
-node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
+./scripts/run-python.sh traverse    # Python → out/preview-py-traverse.html
+./scripts/run-python.sh recursion   # Python 递归
+./scripts/run-python.sh reference   # Python 引用/对象
+node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code></pre>
     </div>
     <div>
       <p>管线很简单，三块各自独立：</p>
       <ul>
-        <li><code>adapters/java/</code>：首个适配器，纯 JDK 的 JDI 追踪器，编译 → JDWP 启动 → 单步快照 → trace JSON</li>
-        <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），消费统一 trace JSON</li>
-        <li><code>samples/</code>：Java 教学示例源码</li>
+        <li><code>adapters/java/</code>：Java 适配器（纯 JDK JDI：编译 → JDWP 启动 → 单步快照 → trace JSON）</li>
+        <li><code>adapters/python/</code>：Python 基础适配器（<code>sys.settrace</code> 行级追踪 + 可达性 BFS）</li>
+        <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），按 <code>meta.config</code> 动态换算格宽与字节</li>
+        <li><code>samples/</code> / <code>samples/python/</code>：Java / Python 教学示例源码</li>
       </ul>
       <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/mem-viz#readme">README</a>。</p>
     </div>
@@ -144,14 +167,14 @@ node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
 
   <h2>路线</h2>
   <ul>
-    <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按真实配置跨格 / 压栈弹栈与移动动画 / 数组游标）、6 份示例与对照。</li>
-    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接；完善 adapter 契约与多语言目录。</li>
-    <li><strong>之后</strong>：Python / C / JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
+    <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、Python adapter 基础版（sys.settrace）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按 meta.config 跨格 / 压栈弹栈与移动动画 / 数组游标）、9 份示例与对照。</li>
+    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接；完善 Python adapter（dict/set、闭包、类属性）。</li>
+    <li><strong>之后</strong>：C / C++、JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>
 
   <footer>
     MIT License · <a href="https://github.com/sumrainli/mem-viz">sumrainli/mem-viz</a> ·
-    统一 trace 模型：语言无关 · 教学近似（块大小由真实 JVM 配置推导；<code>#id</code> 是 JDI uniqueID，不是真实内存地址）。
+    统一 trace 模型：语言无关 · 教学近似（Java 4B/格、Python 8B/格；<code>#id</code> 是逻辑 ID / JDI uniqueID，不是真实内存地址）。
   </footer>
 </div>
 </body>

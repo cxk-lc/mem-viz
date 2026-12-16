@@ -12,6 +12,9 @@ const expected = {
   'trace-SizeDemo-nooops.json': { steps: 14, source: 'SizeDemo', compressedOops: false, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-RecursionDemo.json': { steps: 15, source: 'RecursionDemo' },
   'trace-TraverseDemo.json': { steps: 16, source: 'TraverseDemo' },
+  'trace-py-traverse.json': { steps: 19, source: 'traverse_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-recursion.json': { steps: 19, source: 'recursion_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-reference.json': { steps: 16, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
 };
 
 const previews = {
@@ -21,6 +24,9 @@ const previews = {
   'trace-SizeDemo-nooops.json': 'preview-size-nooops.html',
   'trace-RecursionDemo.json': 'preview-recursion.html',
   'trace-TraverseDemo.json': 'preview-traverse.html',
+  'trace-py-traverse.json': 'preview-py-traverse.html',
+  'trace-py-recursion.json': 'preview-py-recursion.html',
+  'trace-py-reference.json': 'preview-py-reference.html',
 };
 
 function fail(msg) {
@@ -35,7 +41,10 @@ for (const [file, exp] of Object.entries(expected)) {
   }
   if (trace.meta.mainClass !== exp.source) fail(`${file}: mainClass=${trace.meta.mainClass}`);
   if (trace.meta.truncated) fail(`${file}: unexpectedly truncated`);
+  if (exp.language !== undefined && trace.meta.language !== exp.language) fail(`${file}: language=${trace.meta.language}`);
+  if (exp.adapter !== undefined && trace.meta.adapter !== exp.adapter) fail(`${file}: adapter=${trace.meta.adapter}`);
   const cfg = trace.meta.config;
+  if (exp.cellBytes !== undefined && cfg.cellBytes !== exp.cellBytes) fail(`${file}: cellBytes=${cfg.cellBytes}`);
   if (exp.compressedOops !== undefined && cfg.compressedOops !== exp.compressedOops) {
     fail(`${file}: compressedOops=${cfg.compressedOops}`);
   }

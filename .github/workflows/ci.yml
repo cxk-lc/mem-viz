@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: '22'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
       - name: Regenerate all examples (trace + preview)
         run: |
           ./scripts/run.sh ReferenceDemo
@@ -30,6 +34,12 @@ jobs:
           ./scripts/run.sh RecursionDemo
           ./scripts/run.sh TraverseDemo
           JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
+
+      - name: Regenerate Python examples (sys.settrace adapter)
+        run: |
+          ./scripts/run-python.sh traverse
+          ./scripts/run-python.sh recursion
+          ./scripts/run-python.sh reference
 
       - name: Verify traces, previews and viewer script
         run: node scripts/verify.mjs

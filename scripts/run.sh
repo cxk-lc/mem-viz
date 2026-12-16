@@ -32,11 +32,16 @@ javac --add-modules jdk.jdi -encoding UTF-8 -d "$OUT/adapter-classes" $(find "$R
 EXTRA=()
 if [ -n "${JVM_ARGS:-}" ]; then EXTRA+=(--jvm-args "$JVM_ARGS"); fi
 
-java --add-modules jdk.jdi -cp "$OUT/adapter-classes" memviz.Tracer \
+RUN=(java --add-modules jdk.jdi -cp "$OUT/adapter-classes" memviz.Tracer \
   --source "$ROOT/samples/$SAMPLE.java" \
   --out "$TRACE" \
   --max-steps "${MAX_STEPS:-400}" \
-  ${EXTRA[@]+"${EXTRA[@]}"}
+  ${EXTRA[@]+"${EXTRA[@]}"})
+if command -v timeout >/dev/null 2>&1; then
+  timeout "${TRACE_TIMEOUT:-30}" "${RUN[@]}"
+else
+  "${RUN[@]}"
+fi
 
 node "$ROOT/viewer/build-preview.mjs" "$TRACE" "$PREVIEW"
 
