@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import net from 'node:net';
+import v8 from 'node:v8';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -610,6 +611,10 @@ const trace = {
       { slot: 'heap', kind: 'objects', tag: 'HEAP', name: '堆 · 对象/数组/函数', cols: 4 },
       { slot: 'static', kind: 'bindings', tag: 'GLOBAL', name: '全局环境', cols: 1 },
     ],
+    memory: (() => {
+      const limit = Number(v8.getHeapStatistics().heap_size_limit) || 0;
+      return limit > 0 ? { maxBytes: limit, source: 'Node / V8 堆上限（heap_size_limit）' } : undefined;
+    })(),
   },
   steps,
 };

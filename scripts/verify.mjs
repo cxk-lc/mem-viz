@@ -76,6 +76,9 @@ for (const [file, exp] of Object.entries(expected)) {
   });
   if (!regs.some((r) => r.kind === 'frames')) fail(`${file}: no frames region`);
   if (!regs.some((r) => r.kind === 'objects')) fail(`${file}: no objects region`);
+  const mem = trace.meta.memory;
+  if (!mem || !(Number(mem.maxBytes) > 0)) fail(`${file}: meta.memory.maxBytes missing/invalid`);
+  if (!mem.source) fail(`${file}: meta.memory.source missing`);
   if (exp.staticTag !== undefined) {
     const st = regs.find((r) => r.kind === 'bindings');
     if (!st || st.tag !== exp.staticTag) fail(`${file}: bindings region tag=${st ? st.tag : 'missing'}`);

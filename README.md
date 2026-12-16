@@ -1,6 +1,6 @@
 # MemViz · 多语言运行时内存可视化
 
-一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的**格数按实际占用动态分配的内存板**。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
+一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的**无限画布内存板**：格数按实际占用动态分配，并对照运行时上报的最大内存显示已分配与空闲区域。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
 
 - **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时，按 `meta.regions`（区域数量、顺序、标签、颜色、列数、渲染类型）适配不同语言的内存模型（格数不固定，按每步实际占用动态分配；schema 见下文）。
 - **已接入 adapter（15 份示例）**：
@@ -8,11 +8,12 @@
   - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）；
   - **C（基础版）**（`adapters/c`，LLDB 行断点 + `malloc` 断点）——2 份示例（`malloc` 数组遍历 / 结构体指针、别名、字符串、全局变量）；
   - **JavaScript（基础版）**（`adapters/js`，Node.js Inspector 子进程单步）——2 份示例（数组遍历与游标 / 对象、Set、模块全局环境）。
+- **无限画布 + 运行时最大内存**：查看器是可拖拽平移、滚轮 / 双指缩放、双击适应的无限画布；adapter 通过 `meta.memory` 上报运行时 / 系统给程序的最大内存（Java `-Xmx`/`MaxHeapSize`、Node/V8 `heap_size_limit`、Python/C 按 cgroup 限额 → `RLIMIT_AS` → 物理内存探测），画布上除已分配区域外还画出 `FREE 空闲 · 未分配` 区，实时显示**运行时最大可用内存、本步已分配字节、空闲字节与占用比例**。
 - **内存模型完全由 adapter 驱动（不是固定三区）**：区域数量、顺序、`slot` 标识、标签、名称、配色、列数和渲染类型全部由 adapter 在 `meta.regions` 中声明（**不设固定格数/基准容量**，每个区域的格数按该步实际内容动态分配），查看器不再写死 `stack / heap / static` 或固定配色；没有区域数量/顺序限制、也不再强制补全 `stack` / `heap`（只声明 1 个或 4 个、换顺序、换配色均可）。当前四个 adapter 都声明了 3 个区域，但第三区语义不同：Java `META 元空间`、Python `GLOBAL 全局区`、C `DATA 静态区`、JS `GLOBAL 全局环境`。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
 
 ![内存板预览](docs/preview.svg)
 
-> TraverseDemo 第 10 步（Java adapter 产出）：整块连续内存板由蓝 / 青绿 / 紫三色外框紧贴划分；栈帧框包住自己的变量，数组框包住数组头和连续元素格。
+> TraverseDemo 第 10 步（Java adapter 产出）：无限画布中整块连续内存板由蓝 / 青绿 / 紫三色外框紧贴划分，右侧 `FREE` 空闲区对照 JVM `-Xmx` 上限（6.00 GB）显示本步已分配 76 B 与空闲；栈帧框包住自己的变量，数组框包住数组头和连续元素格。
 
 **在线示例**（GitHub Pages）：
 Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
@@ -23,7 +24,7 @@ JS：[数组遍历与游标](https://memviz.movtrue.com/preview-js-traverse.html
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**完全由 `meta.regions` 驱动的动态区域数量/顺序/标签/配色/列数/渲染类型与按实际占用动态分配的格数**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**完全由 `meta.regions` 驱动的动态区域数量/顺序/标签/配色/列数/渲染类型与按实际占用动态分配的格数**、**无限画布拖拽 / 缩放 / 适应、`meta.memory` 运行时最大内存与 `FREE` 空闲区**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
 - **已完成（基础版）**：Web 在线编程环境——`web/ide.html` 编辑器 + `server/server.mjs` 运行服务、Docker 沙箱（无网络 / 只读根 / 非 root / 资源与超时限制）、python + java 在线运行、编译/语法错误回显、运行结果内嵌查看器、`/s/<id>` 分享链接。
 - **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、把 C / JS 也接入在线沙箱；继续完善各 adapter（Python 生成器/异常栈、C calloc/realloc 与数组表达式、JS 闭包环境）。
 - **之后**：更多语言（C++ / Go / Rust 等）、更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
@@ -142,6 +143,29 @@ node scripts/verify.mjs                # 校验全部 15 份 trace / 预览（6 
 
 - 验证：除 15 份真实示例外，还构造了 **4 区（`REG` 寄存器 + `CALL` 栈 + `ARENA` 对象区 + `GLOB` 全局表，自定义顺序/颜色/列数，数据来自 `step.regions`）** 和 **2 区（无第三区）** 两类自定义内存模型 trace 实测：区域数量、顺序、配色、列宽、标签均按声明渲染，交互（悬停/连线/动画/游标）正常。
 
+### 无限画布与运行时内存上限（`meta.memory`）
+
+查看器把内存空间放进一个**无限画布**：背景点阵随平移 / 缩放同步移动。交互：在画布空白处**拖拽平移**、**滚轮 / 触控板双指捏合缩放**（围绕指针位置）、**双击适应**；右上角工具栏提供 `−` / 缩放比例 / `＋` / **适应**（只框住已分配区域）/ **全部**（连空闲区一起框住）；初始视图自动 `全部` 适应。
+
+- 每个 adapter 在 `meta.memory` 写入运行时 / 系统给程序的最大内存：
+
+```jsonc
+"memory": {
+  "maxBytes": 6442450944,          // 运行时最大可用内存（字节）
+  "source": "JVM 最大堆 -Xmx（MaxHeapSize）"
+}
+```
+
+| adapter | 探测来源（`source`） |
+|---|---|
+| Java | `java -XX:+PrintFlagsFinal` 的 `MaxHeapSize`，缺失时回退 `Runtime.maxMemory()` → `JVM 最大堆 -Xmx` |
+| Python | cgroup v2 `memory.max` → cgroup v1 限额 → `RLIMIT_AS` → 系统物理内存（`sysconf`） |
+| C | 同 Python（LLDB 驱动的 Python 环境探测）→ cgroup / `RLIMIT_AS` / 物理内存 |
+| JavaScript | `v8.getHeapStatistics().heap_size_limit` → `Node / V8 堆上限` |
+
+- **空闲区如何算**：查看器把本步所有区域实际占用的格数相加乘以 `meta.config.cellBytes` 得到**已分配字节**，`空闲 = max(0, maxBytes − 已分配)`；右侧 `FREE 空闲 · 未分配` 区域（虚线框 + 斜纹）显示运行时最大内存、来源、本步空闲字节、已分配字节、`已用百分比` 与进度条。`maxBytes` 缺失时不画 `FREE` 区，其余无限画布 / 动态格数照常工作。
+- **最大值不再写死**：上限只来自运行时 / 系统探测值；例如本机 15 份示例里 Java 为 `6.00 GB`（默认 `-Xmx`）、Node 为 `4.05 GB`（V8 `heap_size_limit`）、Python / C 为 `24.0 GB`（系统物理内存）；在 256 MB Docker 沙箱中 Python / C 会显示 `256 MB`（cgroup 上限）。不同机器、不同运行环境的数值会不同。
+
 - 产物：`out/trace-*.json` 是追踪结果（含 `meta.config` 实际 JVM 布局参数）；`out/preview-*.html` 是内嵌数据的自包含页面，直接双击打开。
 - `JVM_ARGS` 会同时传给被追踪 JVM 和配置探测（`-XX:+PrintFlagsFinal -version`），所以尺寸随真实开关变化。
 - 顶部 **`← 主站`**（或点击 `MemViz` 品牌）返回主站首页；在线 IDE 内嵌查看器里点击也会整页跳回主站；`file://` 直接打开预览时回到 `../web/index.html`。
@@ -182,6 +206,7 @@ node server/server.mjs
 
 ## 查看器交互（内存地图）
 
+- **无限画布**：拖拽平移、滚轮 / 双指捏合缩放、双击适应；工具栏 `−` / 百分比 / `＋` / `适应`（仅已分配区域）/ `全部`（含空闲区）；画布右侧 `FREE 空闲 · 未分配` 区按 `meta.memory.maxBytes` 对照显示运行时最大内存、本步已分配与空闲。
 - **一整块连续内存空间（区域按 `meta.regions` 声明的顺序和列宽紧贴相邻）**：以 Java 默认配置为例为 3 + 4 + 1 = 8 列，行数随每一步实际内容动态增长（不再固定 8 行 / 64 格）；蓝 / 青绿 / 紫三色外框把同一块内存板直接划成三个区域，没有列间空隙；区域标题嵌在各自彩色外框顶部，区域背景带连续网格底纹，数据按"**申请块（容器）包住自己的格子**"组织：
   - **栈帧 = 一个蓝色容器框**：`STACK` 左侧 3 列蓝框，每个栈帧一个容器，里面依次是帧头格（跨 2 格：`帧 d · 栈顶 / 方法() / 行号 · 帧共 X 格`）和该帧的 `this` / 参数 / 局部变量槽格（变量就在所属栈帧框内）；帧从上到下排，压栈 = 新帧容器绿框落入栈底（`framePush`），弹栈 = 栈顶帧容器原位蓝色残影上移淡出（`回收栈帧 … · N 格 / XB`）。
   - **对象 / 数组 / 字符串 = 一个带颜色的容器框**：`HEAP` 中间 4 列青绿框（关闭指针压缩时自动 5 列），每个分配单元一个容器，里面是对象头 / 数组头格和字段格；**数组的元素格 `[0] [1] [2] …` 紧跟在数组头格下面、放在同一个数组容器框内**（按元素类型跨 1/2 格，行尾不够的地方在容器内换行）；对齐填充格也在容器内。新对象整框绿框落下（`heapIn`），不可达对象整框残影淡出。

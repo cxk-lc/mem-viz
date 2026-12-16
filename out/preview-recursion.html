@@ -60,12 +60,38 @@
   .ln.active { background: rgba(91,157,255,.14); box-shadow: inset 2px 0 0 var(--accent); color: #eef3ff; }
   .ln.active .no { color: var(--accent); }
 
-  /* ---------- one continuous memory space: dynamic region columns (adapter-declared) ---------- */
-  .mem-wrap { overflow: auto; padding: 14px 16px 22px; }
+  /* ---------- infinite canvas viewport: pan / zoom around the continuous memory space ---------- */
+  .mem-wrap { position: relative; overflow: hidden; padding: 0; }
+  .canvas-toolbar {
+    position: absolute; top: 12px; right: 14px; z-index: 20;
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(13, 19, 29, .88); border: 1px solid var(--line);
+    border-radius: 10px; padding: 5px 6px; backdrop-filter: blur(6px);
+  }
+  .canvas-toolbar button { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
+  .canvas-toolbar .zoom-val {
+    font-size: 11px; color: var(--muted); min-width: 42px; text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .canvas-toolbar .tb-sep { width: 1px; height: 16px; background: var(--line); margin: 0 2px; }
+  .canvas-hint {
+    position: absolute; left: 14px; bottom: 12px; z-index: 15; pointer-events: none;
+    font-size: 11px; color: #6d7b93; background: rgba(9, 13, 20, .74);
+    border-radius: 6px; padding: 3px 8px;
+  }
+  .canvas-stage {
+    position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+    background-color: #090d14;
+    background-image: radial-gradient(rgba(130, 155, 200, .22) 1px, transparent 1.2px);
+    background-size: 24px 24px;
+  }
+  .canvas-stage.dragging { cursor: grabbing; }
+  .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   .board {
     --ch: 72px; --cg: 6px;
     position: relative; display: grid; grid-template-columns: 3fr 4fr 1fr;
-    gap: 0; align-items: stretch; min-width: 1040px;
+    gap: 0; align-items: stretch; min-width: 0;
     background-color: #090d14;
     background-image:
       linear-gradient(rgba(130,155,200,.04) 1px, transparent 1px),
@@ -105,6 +131,24 @@
     border: 1px dashed color-mix(in srgb, var(--zc) 32%, transparent); border-radius: 10px;
     color: color-mix(in srgb, var(--zc) 42%, var(--muted)); font-size: 11px; letter-spacing: .06em;
   }
+  /* unallocated memory up to the runtime-reported max: dashed frame + hatched body */
+  .zone.freezone { border-style: dashed; }
+  .free-body {
+    position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+    padding: 14px 12px; overflow: hidden;
+    background-image: repeating-linear-gradient(135deg, rgba(138,148,167,.075) 0 1px, transparent 1px 12px);
+  }
+  .free-info { position: relative; z-index: 1; width: 100%; max-width: 250px; text-align: center; }
+  .free-kicker { font-size: 9.5px; letter-spacing: .12em; color: #7f8ca3; }
+  .free-max { font-size: 20px; font-weight: 600; color: #e2e9f5; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .free-now { font-size: 15px; font-weight: 600; color: #c7d1e1; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  .free-sub { font-size: 10.5px; color: #7f8ca3; line-height: 1.5; word-break: break-word; }
+  .free-divider { height: 1px; background: rgba(255,255,255,.08); margin: 10px 0; }
+  .free-bar {
+    height: 6px; border-radius: 999px; background: rgba(255,255,255,.06);
+    border: 1px solid var(--line); overflow: hidden; margin: 10px 0 5px;
+  }
+  .free-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5b9dff, #35b8a6); }
   .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0 7px; }
   .staticgrid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; flex: 1; padding: 10px 8px 12px; }
 
@@ -233,7 +277,11 @@
   .ev.gc { color: #f2a39c; border-color: rgba(236,106,94,.35); }
   .ev.step { color: var(--muted); }
 
-  #empty { padding: 70px 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 2; }
+  #empty {
+    position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 2;
+    background: #090d14;
+  }
   .filebtn { color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
@@ -255,10 +303,23 @@
 
 <main>
   <aside class="code" id="code"></aside>
-  <section class="mem-wrap">
-    <div class="board" id="mem" hidden>
-      <svg class="edges" id="edges" xmlns="http://www.w3.org/2000/svg"></svg>
+  <section class="mem-wrap" id="memWrap">
+    <div class="canvas-toolbar" id="canvasToolbar" hidden>
+      <button id="zoomOut" title="缩小">−</button>
+      <span class="zoom-val" id="zoomVal">100%</span>
+      <button id="zoomIn" title="放大">＋</button>
+      <span class="tb-sep"></span>
+      <button id="zoomFit" title="适应当前已分配区域">适应</button>
+      <button id="zoomAll" title="显示全部内存（含空闲区）">全部</button>
     </div>
+    <div class="canvas-stage" id="stage">
+      <div class="canvas-world" id="world">
+        <div class="board" id="mem" hidden>
+          <svg class="edges" id="edges" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+    </div>
+    <div class="canvas-hint" id="canvasHint" hidden>拖拽平移 · 滚轮缩放 · 双击适应</div>
     <div id="empty" hidden>
       还没有可显示的 trace，请先运行 <code>scripts/run.sh</code> 生成 <code>out/trace.json</code>，<br>
       或直接 <label class="filebtn">选择 trace.json<input type="file" id="file" accept=".json" hidden></label>
@@ -268,7 +329,7 @@
 
 <footer id="events"></footer>
 
-<script id="trace-data" type="application/json">{"meta":{"mainClass":"RecursionDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"线程栈","cols":3},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆 · 对象与数组","cols":4},{"slot":"static","kind":"bindings","tag":"META","name":"元空间","cols":1}],"stepCount":15,"truncated":false,"source":"public class RecursionDemo {\n    static int fact(int n) {\n        if (n \u003c= 1) {\n            return 1;\n        }\n        return n * fact(n - 1);\n    }\n\n    public static void main(String[] args) {\n        int result = fact(4);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:48:07.322544Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 4)","frame":0}]},{"index":2,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":3,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 3)","frame":0}]},{"index":4,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":5,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 2)","frame":0}]},{"index":6,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":7,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 1)","frame":0}]},{"index":8,"line":4,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":4,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 4 行（fact）"}]},{"index":9,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":10,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":11,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":12,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":13,"line":11,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 result = 24","frame":0,"name":"result","to":"24"}]},{"index":14,"line":12,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 12 行（main）"}]}]}</script>
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"RecursionDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"线程栈","cols":3},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆 · 对象与数组","cols":4},{"slot":"static","kind":"bindings","tag":"META","name":"元空间","cols":1}],"stepCount":15,"truncated":false,"source":"public class RecursionDemo {\n    static int fact(int n) {\n        if (n \u003c= 1) {\n            return 1;\n        }\n        return n * fact(n - 1);\n    }\n\n    public static void main(String[] args) {\n        int result = fact(4);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:55:27.750209Z","memory":{"maxBytes":6442450944,"source":"JVM 最大堆 -Xmx（MaxHeapSize）"},"config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 4)","frame":0}]},{"index":2,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":3,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 3)","frame":0}]},{"index":4,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":5,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 2)","frame":0}]},{"index":6,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":7,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 1)","frame":0}]},{"index":8,"line":4,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":4,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 4 行（fact）"}]},{"index":9,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":10,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":11,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":12,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":13,"line":11,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 result = 24","frame":0,"name":"result","to":"24"}]},{"index":14,"line":12,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 12 行（main）"}]}]}</script>
 <script>
 (function () {
   'use strict';
@@ -304,7 +365,10 @@
     { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',            cols: 4 },
     { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区', cols: 1 }
   ];
-  var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null };
+  var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null, memory: null };
+  var view = { x: 0, y: 0, scale: 1 };
+  var MIN_SCALE = 0.08, MAX_SCALE = 4;
+  var BOARD_WORLD_WIDTH = 1120, FREE_ZONE_WIDTH = 320;
 
   function inferKind(g) {
     if (g.kind === 'frames' || g.kind === 'objects' || g.kind === 'bindings') return g.kind;
@@ -388,8 +452,101 @@
       sec.appendChild(body);
       mem.appendChild(sec);
     });
+    var hasFree = !!(state.memory && state.memory.maxBytes > 0);
+    if (hasFree) {
+      cols.push(FREE_ZONE_WIDTH + 'px');
+      var fz = document.createElement('section');
+      fz.className = 'zone freezone';
+      fz.setAttribute('data-freezone', '1');
+      fz.setAttribute('style', regionStyle('#8a94a7'));
+      fz.innerHTML = '<header class="zone-head">'
+        + '<div class="zone-top"><span class="ztag">FREE</span>'
+        + '<span class="zname" title="未被程序使用的剩余内存">空闲 · 未分配</span></div>'
+        + '<span class="pill" id="freeStat">–</span></header>'
+        + '<div class="free-body"><div class="free-info">'
+        + '<div class="free-kicker">运行时最大可用内存</div>'
+        + '<div class="free-max" id="freeMax">–</div>'
+        + '<div class="free-sub" id="freeSource">–</div>'
+        + '<div class="free-divider"></div>'
+        + '<div class="free-kicker">本步空闲 / 已分配</div>'
+        + '<div class="free-now" id="freeNow">–</div>'
+        + '<div class="free-sub" id="freeUsed">–</div>'
+        + '<div class="free-bar"><span id="freeBar"></span></div>'
+        + '<div class="free-sub" id="freePct">–</div>'
+        + '</div></div>';
+      mem.appendChild(fz);
+    }
+    mem.style.width = (BOARD_WORLD_WIDTH + (hasFree ? FREE_ZONE_WIDTH : 0)) + 'px';
     mem.style.gridTemplateColumns = cols.length ? cols.join(' ') : '1fr';
     if (svg) mem.appendChild(svg);
+  }
+
+  // Runtime-reported maximum memory envelope + number formatting for the free zone.
+  function normalizeMemory(meta) {
+    var m = meta && meta.memory;
+    if (!m) return null;
+    var maxBytes = Number(m.maxBytes);
+    if (!(maxBytes > 0)) return null;
+    return {
+      maxBytes: maxBytes,
+      source: m.source ? String(m.source) : '运行时报告'
+    };
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return Math.round(n) + ' B';
+    var units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+    var v = n, i = -1;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    var s = v >= 100 ? v.toFixed(0) : (v >= 10 ? v.toFixed(1) : v.toFixed(2));
+    return s + ' ' + units[i];
+  }
+  function fmtPercent(p) {
+    if (!(p > 0)) return '0%';
+    if (p < 0.001) return '<0.001%';
+    if (p < 1) return p.toFixed(3) + '%';
+    return p.toFixed(2) + '%';
+  }
+
+  // ---------------------------------------------------------------- infinite canvas view
+
+  function applyView() {
+    var world = $('world'), stageEl = $('stage');
+    if (!world || !stageEl) return;
+    world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
+    var g = 24 * view.scale;
+    stageEl.style.backgroundSize = g + 'px ' + g + 'px';
+    stageEl.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+    if ($('zoomVal')) $('zoomVal').textContent = Math.round(view.scale * 100) + '%';
+    if (state.showLines) requestAnimationFrame(drawLines);
+  }
+
+  function fitWorld(includeFree) {
+    var mem = $('mem'), stageEl = $('stage');
+    if (!mem || !stageEl || mem.hidden) return;
+    var w = mem.offsetWidth, h = mem.offsetHeight;
+    if (!includeFree) {
+      var fz = mem.querySelector('.freezone');
+      if (fz) w = fz.offsetLeft;
+    }
+    var sw = stageEl.clientWidth, sh = stageEl.clientHeight;
+    if (!sw || !sh || !w || !h) return;
+    var pad = 26;
+    var s = Math.min((sw - pad * 2) / w, (sh - pad * 2) / h);
+    s = Math.max(MIN_SCALE, Math.min(2.5, s));
+    view.scale = s;
+    view.x = (sw - w * s) / 2;
+    view.y = (sh - h * s) / 2;
+    applyView();
+  }
+
+  function zoomAt(localX, localY, factor) {
+    var next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, view.scale * factor));
+    var k = next / view.scale;
+    view.x = localX - (localX - view.x) * k;
+    view.y = localY - (localY - view.y) * k;
+    view.scale = next;
+    applyView();
   }
 
   // Resolve which slice of a step belongs to a region: explicit step.regions[slot] wins,
@@ -593,6 +750,7 @@
   function loadTrace(data) {
     if (!data || !data.steps) return;
     state.trace = data;
+    state.memory = normalizeMemory(data.meta || {});
     mountZones(data.meta || {});
     state.cfg = readConfig(data.meta);
     // Adapters may supply per-step `regions` keyed by slot; mirror the first region of each
@@ -639,9 +797,17 @@
     $('slider').max = Math.max(0, data.steps.length - 1);
     $('mem').hidden = false;
     $('empty').hidden = true;
+    if ($('canvasToolbar')) $('canvasToolbar').hidden = false;
+    if ($('canvasHint')) $('canvasHint').hidden = false;
     var m = /step=(\d+)/.exec(location.hash || '');
     state.step = m ? Math.min(data.steps.length - 1, Number(m[1])) : 0;
     render();
+    view.scale = 1;
+    view.x = 0;
+    view.y = 0;
+    requestAnimationFrame(function () {
+      fitWorld(!!state.memory);
+    });
   }
 
   // ---------------------------------------------------------------- region renderers
@@ -655,7 +821,7 @@
     if (!framesRaw.length) {
       body.innerHTML = emptyZoneHtml();
       if (stat) stat.textContent = '0 帧 · 0 格 · 0B';
-      return;
+      return 0;
     }
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
     var used = 0, html = '';
@@ -696,6 +862,7 @@
       ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
       : '');
     if (stat) stat.textContent = framesRaw.length + ' 帧 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+    return used;
   }
 
   function renderObjectsRegion(body, stat, data, region, sets, cursors) {
@@ -707,7 +874,7 @@
     if (!list.length) {
       body.innerHTML = emptyZoneHtml();
       if (stat) stat.textContent = '0 对象 · 0 格 · 0B';
-      return;
+      return 0;
     }
     var totalUsed = 0, html = '';
     list.forEach(function (o) {
@@ -794,6 +961,7 @@
       : '';
     body.innerHTML = html;
     if (stat) stat.textContent = list.length + ' 对象 · ' + totalUsed + '/' + cells + ' 格 · ' + (totalUsed * cell()) + 'B';
+    return totalUsed;
   }
 
   function renderBindingsRegion(body, stat, data, region, regionIndex, sets) {
@@ -806,7 +974,7 @@
     if (!entries.length) {
       body.innerHTML = emptyZoneHtml();
       if (stat) stat.textContent = '0 项 · 0 格 · 0B';
-      return;
+      return 0;
     }
     var label = esc((region.tag || '').toLowerCase());
     var used = 0, html = '';
@@ -823,6 +991,25 @@
     });
     body.innerHTML = html;
     if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' 格 · ' + (used * cell()) + 'B';
+    return used;
+  }
+
+  function renderFreeZone(usedCells) {
+    var m = state.memory;
+    if (!m) return;
+    var usedBytes = usedCells * cell();
+    var freeBytes = Math.max(0, m.maxBytes - usedBytes);
+    var pctUsed = m.maxBytes > 0 ? (usedBytes / m.maxBytes) * 100 : 0;
+    if ($('freeStat')) $('freeStat').textContent = '空闲 ' + fmtBytes(freeBytes);
+    if ($('freeMax')) $('freeMax').textContent = fmtBytes(m.maxBytes);
+    if ($('freeSource')) $('freeSource').textContent = m.source;
+    if ($('freeNow')) $('freeNow').textContent = fmtBytes(freeBytes);
+    if ($('freeUsed')) $('freeUsed').textContent = '已分配 ' + fmtBytes(usedBytes);
+    if ($('freePct')) $('freePct').textContent = '已用 ' + fmtPercent(pctUsed);
+    if ($('freeBar')) {
+      $('freeBar').style.width = Math.max(0, Math.min(100, pctUsed)) + '%';
+      $('freeBar').style.minWidth = usedBytes > 0 ? '3px' : '0';
+    }
   }
 
   function render() {
@@ -852,15 +1039,19 @@
     var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
 
     // Render every region exactly as declared by the adapter, in declared order.
+    var usedCells = 0;
     (state.regions || []).forEach(function (r, idx) {
       var body = document.querySelector('#mem [data-body-index="' + idx + '"]');
       var stat = document.querySelector('#mem [data-stat-index="' + idx + '"]');
       if (!body) return;
       var data = regionData(s, r);
-      if (r.kind === 'frames') renderFramesRegion(body, stat, data, r, sets, hasCall);
-      else if (r.kind === 'objects') renderObjectsRegion(body, stat, data, r, sets, cursors);
-      else renderBindingsRegion(body, stat, data, r, idx, sets);
+      var u = 0;
+      if (r.kind === 'frames') u = renderFramesRegion(body, stat, data, r, sets, hasCall);
+      else if (r.kind === 'objects') u = renderObjectsRegion(body, stat, data, r, sets, cursors);
+      else u = renderBindingsRegion(body, stat, data, r, idx, sets);
+      usedCells += Number(u) || 0;
     });
+    if (state.memory) renderFreeZone(usedCells);
 
     $('events').innerHTML = (s.events || []).map(function (e) {
       return '<span class="ev ' + esc(e.type) + '">' + esc(e.text) + '</span>';
@@ -887,7 +1078,8 @@
     var mem = $('mem'), svg = $('edges');
     if (!mem || mem.hidden || !state.showLines) return;
     var base = mem.getBoundingClientRect();
-    var w = mem.scrollWidth, h = mem.scrollHeight;
+    var w = mem.offsetWidth, h = mem.offsetHeight;
+    var s = w ? base.width / w : (view.scale || 1);
     svg.setAttribute('width', w);
     svg.setAttribute('height', h);
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
@@ -899,8 +1091,8 @@
       var tgt = mem.querySelector('[data-objhead="' + id + '"]');
       if (!tgt) return;
       var a = el.getBoundingClientRect(), b = tgt.getBoundingClientRect();
-      var sx = a.right - base.left, sy = a.top + a.height / 2 - base.top;
-      var tx = b.left - base.left, ty = b.top + b.height / 2 - base.top;
+      var sx = (a.right - base.left) / s, sy = (a.top + a.height / 2 - base.top) / s;
+      var tx = (b.left - base.left) / s, ty = (b.top + b.height / 2 - base.top) / s;
       var path = document.createElementNS(NS, 'path');
       path.setAttribute('d', 'M ' + sx + ' ' + sy + ' C ' + (sx + 46) + ' ' + sy + ', ' + (tx - 56) + ' ' + ty + ', ' + (tx - 2) + ' ' + ty);
       path.setAttribute('fill', 'none');
@@ -1372,6 +1564,80 @@
     if (state.showLines) requestAnimationFrame(drawLines);
   });
 
+  // ---------------------------------------------------------------- infinite canvas interactions
+
+  (function initCanvas() {
+    var stageEl = $('stage');
+    if (!stageEl) return;
+    function centerZoom(factor) {
+      var rect = stageEl.getBoundingClientRect();
+      zoomAt(rect.width / 2, rect.height / 2, factor);
+    }
+    $('zoomIn').addEventListener('click', function () { centerZoom(1.25); });
+    $('zoomOut').addEventListener('click', function () { centerZoom(0.8); });
+    $('zoomFit').addEventListener('click', function () { fitWorld(false); });
+    $('zoomAll').addEventListener('click', function () { fitWorld(true); });
+
+    stageEl.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var rect = stageEl.getBoundingClientRect();
+      var dy = e.deltaY * (e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 240 : 1));
+      var factor = Math.exp(-dy * 0.0015);
+      factor = Math.max(0.5, Math.min(2, factor));
+      zoomAt(e.clientX - rect.left, e.clientY - rect.top, factor);
+    }, { passive: false });
+
+    stageEl.addEventListener('dblclick', function () { fitWorld(!!state.memory); });
+
+    var pointers = new Map();
+    var drag = null, pinch = null;
+    function ptDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) || 1; }
+    stageEl.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 1) {
+        drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+        pinch = null;
+        stageEl.classList.add('dragging');
+      } else if (pointers.size === 2) {
+        drag = null;
+        var pts = Array.from(pointers.values());
+        pinch = { lastDist: ptDist(pts[0], pts[1]) };
+      }
+    });
+    stageEl.addEventListener('pointermove', function (e) {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pointers.size >= 2) {
+        var pts = Array.from(pointers.values());
+        var d = ptDist(pts[0], pts[1]);
+        var rect = stageEl.getBoundingClientRect();
+        var midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+        var midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+        zoomAt(midX, midY, d / pinch.lastDist);
+        pinch.lastDist = d;
+      } else if (drag) {
+        view.x = drag.vx + (e.clientX - drag.x);
+        view.y = drag.vy + (e.clientY - drag.y);
+        applyView();
+      }
+    });
+    function endPointer(e) {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinch = null;
+      if (pointers.size === 0) {
+        drag = null;
+        stageEl.classList.remove('dragging');
+      } else if (pointers.size === 1) {
+        var p = Array.from(pointers.values())[0];
+        drag = { x: p.x, y: p.y, vx: view.x, vy: view.y };
+      }
+    }
+    stageEl.addEventListener('pointerup', endPointer);
+    stageEl.addEventListener('pointercancel', endPointer);
+  })();
+
   $('file').addEventListener('change', function (e) {
     var f = e.target.files[0];
     if (!f) return;
@@ -1394,6 +1660,8 @@
       .catch(function () {
         $('mem').hidden = true;
         $('empty').hidden = false;
+        if ($('canvasToolbar')) $('canvasToolbar').hidden = true;
+        if ($('canvasHint')) $('canvasHint').hidden = true;
       });
   })();
 })();

@@ -81,7 +81,7 @@
     <h1>MemViz · 多语言运行时内存可视化</h1>
     <p class="lead">
       一个语言无关的内存可视化内核：各语言 adapter 输出同一份 trace JSON，查看器把每一步的栈帧、堆对象、
-      引用与静态区画成可交互的<strong>格数按实际占用动态分配的内存板</strong>。看栈帧如何压栈 / 弹栈、变量和数组元素怎样“装进”各自的分配块、
+      引用与静态区画成可交互的<strong>无限画布内存板</strong>：格数按实际占用动态分配，并按运行时最大内存标出空闲区，支持拖拽平移与缩放。看栈帧如何压栈 / 弹栈、变量和数组元素怎样“装进”各自的分配块、
       值如何沿格子移动、对象何时不可达。面向计算机系统课学生与编程初学者。
     </p>
     <p class="lead" style="font-size:14px;margin-top:6px">
@@ -252,6 +252,8 @@
 
   <h2>怎么看</h2>
   <ul>
+    <li><strong>无限画布</strong>：拖拽平移、滚轮 / 双指缩放、双击适应；右上角工具栏 <code>−</code> / 百分比 / <code>＋</code> / <code>适应</code>（已分配区域）/ <code>全部</code>（含空闲区）。</li>
+    <li><strong>运行时最大内存 + 空闲区</strong>：adapter 在 <code>meta.memory</code> 上报系统 / 运行时给程序的最大内存（Java <code>-Xmx</code>、V8 <code>heap_size_limit</code>、cgroup / 物理内存）；右侧 <code>FREE</code> 区实时显示最大内存、本步已分配 / 空闲字节与占比。</li>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
     <li><strong>一整块内存空间 + 动态区域外框</strong>：区域按 <code>meta.regions</code> 声明的数量、顺序、列宽与颜色紧贴相邻，共同围成一整块内存板（不固定三区；当前各语言默认蓝 / 青绿 / 紫，也可由 adapter 改色）；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
     <li><strong>内存模型完全由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域个数、顺序、<code>slot</code>、标签、名称、颜色、列数与渲染类型（<code>frames</code> / <code>objects</code> / <code>bindings</code>）；各区域格数按本步实际内容动态分配（不固定 64 格，无基准容量，空区域显示“本步为空”）——Java 第三区为 <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；查看器不写死区数与名称，1 个、2 个或 4 个区域的自定义模型同样可渲染。</li>
@@ -290,7 +292,7 @@ node scripts/verify.mjs             # 校验全部 15 份 trace 与预览（6 Ja
 
   <h2>路线</h2>
   <ul>
-    <li><strong>已完成</strong>：Java（JDI）、Python（sys.settrace）、C（LLDB）、JavaScript（Node Inspector）四个基础 adapter、统一 trace JSON、语言无关查看器（容器嵌套 / 按 <code>meta.config</code> 跨格 / 完全按 <code>meta.regions</code> 动态区域数量、顺序、标签、配色、列数与渲染类型 / 压栈弹栈与移动动画 / 数组游标 / set 元素格）、15 份示例与对照、在线 IDE 沙箱（Python / Java）。</li>
+    <li><strong>已完成</strong>：Java（JDI）、Python（sys.settrace）、C（LLDB）、JavaScript（Node Inspector）四个基础 adapter、统一 trace JSON、语言无关查看器（容器嵌套 / 按 <code>meta.config</code> 跨格 / 完全按 <code>meta.regions</code> 动态区域数量、顺序、标签、配色、列数与渲染类型 / 压栈弹栈与移动动画 / 数组游标 / set 元素格）、15 份示例与对照、无限画布（拖拽 / 缩放 / 适应）与运行时最大内存空闲区、在线 IDE 沙箱（Python / Java）。</li>
     <li><strong>进行中</strong>：C / JS 也接入在线沙箱；在线环境部署与打磨；各 adapter 深化（Python 生成器/异常栈、C calloc/realloc、JS 闭包环境）。</li>
     <li><strong>之后</strong>：C++ / Go / Rust 等 adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>

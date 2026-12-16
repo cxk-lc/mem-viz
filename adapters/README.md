@@ -30,6 +30,10 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
       { "slot": "heap",   "kind": "objects",  "tag": "HEAP",  "name": "堆",     "cols": 4 },
       { "slot": "static", "kind": "bindings", "tag": "DATA",  "name": "静态区",  "cols": 1, "color": "#aa96f5" }
     ],
+    "memory": {                   // 可选：运行时 / 系统分配给程序的最大内存；查看器用于画 FREE 空闲区
+      "maxBytes": 6442450944,
+      "source": "JVM 最大堆 -Xmx（MaxHeapSize）"
+    },
     "config": {
       "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
       "referenceBytes": 4,        // 引用 / 指针宽度（字节）
@@ -71,6 +75,15 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 - 数据取值顺序：优先 `step.regions[slot]`（适用于任意 slot、同一 `kind` 多个区域）；否则按 `kind` 回退到旧字段 `step.frames` / `step.heap` / `step.statics`；完全没有 `meta.regions` 的旧 trace 才回退到默认三区。
 - 未给 `tag` / `name` / `cols` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、标题底色、区域底色与格子染色。
 - 示例：只有寄存器和堆的语言可只声明 `[{slot:"reg",kind:"bindings"...},{slot:"heap",kind:"objects"...}]`；有多个全局表时可声明多个 `bindings` 区并用各自的 `slot` 在 `step.regions` 中取数。
+
+### 运行时最大内存（`meta.memory`）
+
+- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大可用内存**（字节），不是固定 64 格或任意常量。查看器按 `本步已分配字节 = 全部区域实际占用格数 × cellBytes` 计算，并画出 `FREE 空闲 · 未分配` 区显示 `maxBytes`、`空闲 = max(0, maxBytes − 已分配)`、已用占比与来源 `source`。
+- 建议探测方式（当前实现）：
+  - Java：`-XX:+PrintFlagsFinal` 的 `MaxHeapSize`（与目标相同 JVM 参数），缺失时 `Runtime.maxMemory()`。
+  - Python / C：cgroup v2 `memory.max` → cgroup v1 `memory.limit_in_bytes` → `RLIMIT_AS` → `sysconf` 物理内存（Docker 中自动反映容器内存限额）。
+  - JavaScript：`v8.getHeapStatistics().heap_size_limit`。
+- 可省略：缺少 `memory` 时不画 `FREE` 区（已分配区域与无限画布照常工作）；若填写，`source` 会显示在空闲区说明中，建议写清口径（最大堆 / V8 堆上限 / 物理内存 / 容器限额）。
 
 ### Value
 
@@ -163,5 +176,5 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 | C++ / Go / Rust … | 调试器 + DWARF / IR 插桩 | 待做 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数，`frames`/`objects`/`bindings` 任意组合，格数按每步实际占用动态分配、不固定 64 格；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
+> 查看器现已支持无限画布平移 / 缩放 / 适应，按 `meta.config` 动态换算格宽/帧头/类型宽度，按 `meta.memory` 绘制运行时最大内存下的 `FREE` 空闲区，并按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数，`frames`/`objects`/`bindings` 任意组合，格数按每步实际占用动态分配、不固定 64 格；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
 > 仍需泛化的待办：真实指针地址 vs 逻辑 `#id` 的 UI 尚未区分、并发/线程视图未建模、DWARF/复杂类型布局待补；新语言 adapter 可按现有字段先跑通，再一起补齐。

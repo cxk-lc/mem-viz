@@ -209,6 +209,13 @@ public class Tracer {
         meta.put("truncated", truncated);
         meta.put("source", source);
         meta.put("generatedAt", Instant.now().toString());
+        Object maxMemory = vmConfig.remove("_maxMemoryBytes");
+        if (maxMemory != null) {
+            Map<String, Object> memory = new LinkedHashMap<>();
+            memory.put("maxBytes", maxMemory);
+            memory.put("source", "JVM 最大堆 -Xmx（MaxHeapSize）");
+            meta.put("memory", memory);
+        }
         meta.put("config", vmConfig);
         Map<String, Object> trace = new LinkedHashMap<>();
         trace.put("meta", meta);
@@ -282,6 +289,15 @@ public class Tracer {
         c.put("markWordBytes", mark);
         c.put("objectHeaderBytes", objHeader);
         c.put("arrayHeaderBytes", arrHeader);
+        long maxHeap = Runtime.getRuntime().maxMemory();
+        try {
+            if (flags.containsKey("MaxHeapSize")) {
+                long v = Long.parseLong(flags.get("MaxHeapSize"));
+                if (v > 0) maxHeap = v;
+            }
+        } catch (Exception ignored) {
+        }
+        c.put("_maxMemoryBytes", maxHeap);
         return c;
     }
 

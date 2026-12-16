@@ -32,6 +32,41 @@ import time
 import types
 from datetime import datetime, timezone
 
+def detect_runtime_memory():
+    """Runtime-reported ceiling for process memory: cgroup limit, RLIMIT_AS, or physical RAM."""
+    try:
+        with open("/sys/fs/cgroup/memory.max", encoding="utf-8") as fh:
+            raw = fh.read().strip()
+        if raw and raw != "max":
+            v = int(raw)
+            if v > 0:
+                return {"maxBytes": v, "source": "容器 cgroup 内存上限"}
+    except Exception:
+        pass
+    try:
+        with open("/sys/fs/cgroup/memory/memory.limit_in_bytes", encoding="utf-8") as fh:
+            v = int(fh.read().strip())
+        if 0 < v < (1 << 60):
+            return {"maxBytes": v, "source": "容器 cgroup 内存上限"}
+    except Exception:
+        pass
+    try:
+        import resource
+        for v in resource.getrlimit(resource.RLIMIT_AS):
+            if 0 < v < (1 << 60):
+                return {"maxBytes": int(v), "source": "进程地址空间上限（RLIMIT_AS）"}
+    except Exception:
+        pass
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        size = os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and size > 0:
+            return {"maxBytes": int(pages) * int(size), "source": "系统物理内存"}
+    except Exception:
+        pass
+    return None
+
+
 
 class StopTrace(Exception):
     """Raised from the trace hook when a step / time limit is hit."""
@@ -576,6 +611,7 @@ class PythonTracer:
                 {"slot": "heap", "kind": "objects", "tag": "HEAP", "name": "堆 · 对象与容器", "cols": 4},
                 {"slot": "static", "kind": "bindings", "tag": "GLOBAL", "name": "全局区", "cols": 1},
             ],
+            "memory": detect_runtime_memory(),
         }
         return {"meta": meta, "steps": self.steps}
 
