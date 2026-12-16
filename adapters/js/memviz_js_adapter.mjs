@@ -109,7 +109,13 @@ const HELPER_SOURCE = `(function () {
           var arr = { id: oid, type: 'Array', kind: 'array', length: v.length, elements: [] };
           records[oid] = arr; order.push(oid);
           var n = Math.min(v.length, 100);
-          for (var i = 0; i < n; i++) arr.elements.push(enc(v[i]));
+          for (var i = 0; i < n; i++) {
+            // Reading v[i] can run a getter, even a prototype getter in a hole.
+            var item = Object.getOwnPropertyDescriptor(v, i);
+            if (!item) arr.elements.push({ kind: 'primitive', type: 'hole', value: '<empty>' });
+            else if ('value' in item) arr.elements.push(enc(item.value));
+            else arr.elements.push({ kind: 'primitive', type: 'accessor', value: '<accessor>' });
+          }
           return ref('Array', oid);
         }
         if (v instanceof Set) {
@@ -147,7 +153,12 @@ const HELPER_SOURCE = `(function () {
           return ref(en, oid);
         }
         var typeName = 'Object';
-        try { typeName = (v.constructor && v.constructor.name) || 'Object'; } catch (e) {}
+        try {
+          var proto = Object.getPrototypeOf(v);
+          var ctor = proto && Object.getOwnPropertyDescriptor(proto, 'constructor');
+          var cname = ctor && ctor.value && Object.getOwnPropertyDescriptor(ctor.value, 'name');
+          if (cname && typeof cname.value === 'string') typeName = cname.value;
+        } catch (e) {}
         var obj = { id: oid, type: typeName, kind: 'object', fields: [] };
         records[oid] = obj; order.push(oid);
         var keys = [];
@@ -236,7 +247,14 @@ let pausedWaiter = null;
 const scriptIds = new Set();
 let scriptUrlById = new Map();
 
+ws.addEventListener('close', () => {
+  for (const {reject} of pending.values()) reject(new Error('Inspector disconnected'));
+  pending.clear();
+  pausedWaiter?.(null);
+});
+
 function send(method, params = {}) {
+  if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Inspector disconnected'));
   return new Promise((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve, reject });
@@ -274,6 +292,7 @@ ws.addEventListener('message', (ev) => {
 
 function waitPaused(timeoutMs = 4000) {
   if (pausedQueue.length) return Promise.resolve(pausedQueue.shift());
+  if (ws.readyState !== WebSocket.OPEN) return Promise.resolve(null);
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; clearTimeout(timer); if (pausedWaiter === wrapped) pausedWaiter = null; resolve(v); } };
@@ -516,6 +535,7 @@ const started = performance.now();
 
 try {
   await send('Debugger.enable');
+  await send('Debugger.setBlackboxPatterns', { patterns: ['^node:'] });
   await send('Runtime.enable');
   await send('Runtime.runIfWaitingForDebugger');
   let paused = await waitPaused(5000);
@@ -568,7 +588,6 @@ try {
 }
 
 clearTimeout(hardTimer);
-try { await send('Debugger.resume'); } catch {}
 try { ws.close(); } catch {}
 try { child.kill('SIGKILL'); } catch {}
 await sleep(60).catch(() => {});
@@ -615,7 +634,7 @@ const trace = {
       objectAlignment: 8,
       typeBytes: { int: 8, float: 8, boolean: 4, undefined: 4, bigint: 8, symbol: 4 },
       runtime: 'Node.js ' + process.version,
-      note: 'teaching approximation: 1 cell = 8B; JS number 64-bit; objects 16B header; Array 32B header; strings shown as heap string boxes; module-scope bindings go to the GLOBAL region',
+      note: 'teaching approximation: byte view uses 1B cells; page view uses simulated pages; JS number 64-bit; objects 16B header; Array 32B header; strings shown as heap string boxes; module-scope bindings go to the GLOBAL region',
     },
     regions: [
       { slot: 'stack', kind: 'frames', tag: 'STACK', name: '调用栈', cols: 3 },

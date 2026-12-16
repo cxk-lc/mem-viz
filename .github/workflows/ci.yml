@@ -58,6 +58,11 @@ jobs:
           ./scripts/run-js.sh traverse
           ./scripts/run-js.sh reference
 
+      - name: Check adapter behavior on small programs
+        run: |
+          python3 scripts/test-adapters.py
+          node scripts/test-js.mjs
+
       - name: Verify traces, previews and viewer script
         run: node scripts/verify.mjs
 

@@ -125,7 +125,7 @@ public class Tracer {
         EventQueue queue = vm.eventQueue();
         vm.resume();
 
-        Snapshotter snapshotter = new Snapshotter();
+        Snapshotter snapshotter = new Snapshotter(verbose);
         List<Map<String, Object>> steps = new ArrayList<>();
         Snapshot prev = null;
         ReferenceType mainRt = null;
@@ -160,7 +160,7 @@ public class Tracer {
                     sr.setSuspendPolicy(EventRequest.SUSPEND_ALL);
                     sr.enable();
                     try {
-                        Snapshot snap = snapshotter.capture(t, mainRt);
+                        Snapshot snap = snapshotter.capture(t, mainRt, stepIndex);
                         steps.add(toStep(stepIndex++, prev, snap, true));
                         prev = snap;
                     } catch (Exception ex) {
@@ -173,7 +173,7 @@ public class Tracer {
                         break outer;
                     }
                     try {
-                        Snapshot snap = snapshotter.capture(se.thread(), mainRt);
+                        Snapshot snap = snapshotter.capture(se.thread(), mainRt, stepIndex);
                         steps.add(toStep(stepIndex++, prev, snap, false));
                         prev = snap;
                     } catch (Exception ex) {
@@ -203,7 +203,7 @@ public class Tracer {
         Files.copy(log, System.out);
         System.out.flush();
         Files.copy(errors, System.err);
-        if (!truncated && proc.exitValue() != 0) System.exit(4);
+        boolean failed = !truncated && proc.exitValue() != 0;
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("mainClass", mainClass);
@@ -216,6 +216,8 @@ public class Tracer {
         meta.put("regions", regions);
         meta.put("stepCount", steps.size());
         meta.put("truncated", truncated);
+        if (truncated) meta.put("truncationReason", "max-steps");
+        else meta.put("exitCode", proc.exitValue());
         meta.put("source", source);
         meta.put("generatedAt", Instant.now().toString());
         Object maxMemory = vmConfig.remove("_maxMemoryBytes");
@@ -233,6 +235,10 @@ public class Tracer {
             Files.createDirectories(outPath.toAbsolutePath().getParent());
         }
         Files.writeString(outPath, Json.write(trace), StandardCharsets.UTF_8);
+        if (failed) {
+            System.err.println("目标程序退出码 " + proc.exitValue());
+            System.exit(4);
+        }
         System.err.println("steps=" + steps.size() + " truncated=" + truncated + " -> " + outPath.toAbsolutePath());
     }
 

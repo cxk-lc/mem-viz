@@ -42,7 +42,17 @@ public class Snapshotter {
     private static final int MAX_ARRAY = 100;
     private static final int MAX_FIELDS = 40;
 
-    public Snapshot capture(ThreadReference thread, ReferenceType mainRt) throws IncompatibleThreadStateException {
+    private final boolean verbose;
+
+    public Snapshotter(boolean verbose) {
+        this.verbose = verbose;
+    }
+
+    private void skipped(int step, String location, Exception error) {
+        if (verbose) System.err.printf("[trace] step=%d skipped %s: %s%n", step, location, error);
+    }
+
+    public Snapshot capture(ThreadReference thread, ReferenceType mainRt, int step) throws IncompatibleThreadStateException {
         Snapshot snap = new Snapshot();
         List<StackFrame> frames = thread.frames();
         List<ObjectReference> roots = new ArrayList<>();
@@ -69,8 +79,8 @@ public class Snapshotter {
                     locals.add(new LocalVar(v.name(), toVal(val)));
                     if (val instanceof ObjectReference o) roots.add(o);
                 }
-            } catch (AbsentInformationException ignored) {
-                // compiled without -g
+            } catch (AbsentInformationException e) {
+                skipped(step, loc + " locals", e);
             }
             try {
                 ObjectReference th = frame.thisObject();
@@ -78,7 +88,8 @@ public class Snapshotter {
                     locals.add(0, new LocalVar("this", toVal(th)));
                     roots.add(th);
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                skipped(step, loc + " this", e);
             }
             snap.frames.add(new FrameInfo(simple(declaring.name()), loc.method().name(), loc.lineNumber(), locals));
         }
@@ -90,7 +101,8 @@ public class Snapshotter {
                     Value v = rt.getValue(f);
                     snap.statics.put(simple(rt.name()) + "." + f.name(), toVal(v));
                     if (v instanceof ObjectReference o) roots.add(o);
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    skipped(step, rt.name() + "." + f.name(), e);
                 }
             }
         }
@@ -116,15 +128,16 @@ public class Snapshotter {
             }
 
             if (o instanceof ArrayReference ar) {
-                List<Value> vals = ar.getValues();
-                int n = Math.min(vals.size(), MAX_ARRAY);
+                int total = ar.length();
+                int n = Math.min(total, MAX_ARRAY);
+                List<Value> vals = ar.getValues(0, n);
                 List<Val> els = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
                     Value ev = vals.get(i);
                     els.add(toVal(ev));
                     if (ev instanceof ObjectReference eo) queue.add(eo);
                 }
-                heap.put(id, HeapObj.array(id, typeName, els, vals.size()));
+                heap.put(id, HeapObj.array(id, typeName, els, total));
                 continue;
             }
 
@@ -137,7 +150,8 @@ public class Snapshotter {
                         Value fv = o.getValue(f);
                         fields.add(new LocalVar(f.name(), toVal(fv)));
                         if (fv instanceof ObjectReference fo) queue.add(fo);
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        skipped(step, typeName + "#" + id + "." + f.name(), e);
                     }
                 }
             }

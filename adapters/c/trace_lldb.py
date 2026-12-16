@@ -232,7 +232,8 @@ class TraceBuilder:
                 if text and all(31 < ord(ch) < 127 or ord(ch) > 160 for ch in text[:40]):
                     oid = self.id_for_addr(addr)
                     if oid not in ctx["records"]:
-                        self._admit(ctx)
+                        if not self._admit(ctx):
+                            return {"kind": "primitive", "type": "omitted", "value": "…"}
                         ctx["records"][oid] = {"id": oid, "type": "char[]", "kind": "string",
                                                "display": json.dumps(text, ensure_ascii=False)}
                     disp = json.dumps(text, ensure_ascii=False)
@@ -243,7 +244,8 @@ class TraceBuilder:
             oid = self.id_for_addr(addr)
             if oid in ctx["records"]:
                 return {"kind": "ref", "type": _ref_type_for(pointee, pname), "id": oid}
-            self._admit(ctx)
+            if not self._admit(ctx):
+                return {"kind": "primitive", "type": "omitted", "value": "…"}
             if pointee is not None and _type_is_aggregate(pointee):
                 type_name = _clean_pointee_name(pname)
                 rec = {"id": oid, "type": type_name, "kind": "object", "fields": []}
@@ -287,6 +289,8 @@ class TraceBuilder:
 
     def _admit(self, ctx):
         if len(ctx["records"]) >= self.max_objects:
+            self.truncated = True
+            self.truncation_reason = "max-objects"
             return False
         return True
 
@@ -301,7 +305,8 @@ class TraceBuilder:
             oid = self.id_for_addr(val.GetLoadAddress() or id(val))
             if oid in ctx["records"]:
                 return {"kind": "ref", "type": tname, "id": oid}
-            self._admit(ctx)
+            if not self._admit(ctx):
+                return {"kind": "primitive", "type": "omitted", "value": "…"}
             if _is_array(val):
                 elem_type = None
                 try:
@@ -309,12 +314,12 @@ class TraceBuilder:
                 except Exception:
                     pass
                 elems = []
+                ctx["records"][oid] = {"id": oid, "type": tname, "kind": "array",
+                                       "length": val.GetNumChildren(), "elements": elems}
                 n = min(val.GetNumChildren(), 100)
                 for i in range(n):
                     child = val.GetChildAtIndex(i)
                     elems.append(self._encode_value(child, process, ctx, depth + 1))
-                rec = {"id": oid, "type": tname, "kind": "array", "length": val.GetNumChildren(), "elements": elems}
-                ctx["records"][oid] = rec
                 return {"kind": "ref", "type": tname, "id": oid}
             rec = {"id": oid, "type": tname, "kind": "object", "fields": []}
             ctx["records"][oid] = rec
@@ -699,7 +704,7 @@ def run_trace(debugger):
             break
         proc.Continue()
 
-    if builder.truncated:
+    if builder.truncation_reason == "max-steps":
         try:
             proc.Kill()
         except Exception:
@@ -732,7 +737,7 @@ def run_trace(debugger):
             "objectAlignment": 16,
             "typeBytes": {"char": 1, "short": 2, "int": 4, "long": 8, "float": 4, "double": 8, "bool": 1, "pointer": 8},
             "runtime": "native C (via LLDB)",
-            "note": ("teaching approximation: 1 cell = 4B; pointer 8B; frame header 16B; "
+            "note": ("teaching approximation: byte view uses 1B cells; page view uses simulated pages; pointer 8B; frame header 16B; "
                      "malloc blocks have a 16B block header; globals live in the DATA region; local aggregates are flattened into slots"),
         },
         "regions": [
