@@ -92,20 +92,14 @@
   .board {
     --ch: 72px; --cg: 6px;
     position: relative; display: grid; grid-template-columns: 3fr 4fr 1fr;
-    gap: 0; align-items: stretch; min-width: 0;
-    background-color: #090d14;
-    background-image:
-      linear-gradient(rgba(130,155,200,.04) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(130,155,200,.04) 1px, transparent 1px);
-    background-size: 78px 78px;
-    border-radius: 16px;
-    box-shadow: 0 16px 40px rgba(0,0,0,.4), 0 0 0 1px rgba(135,158,200,.16);
+    gap: 0; align-items: start; min-width: 0;
+    background: transparent;   /* stepped region frames: tiles show below shorter regions */
   }
   /* adjacent colored outer frames partition the SAME space - gaps between regions are zero.
      Every region supplies its own palette through inline CSS vars (--zc / --zhead / --zbg / --ztext),
      generated from its declared color, so region count, order, labels and colours are data-driven. */
   .zone {
-    min-width: 0; position: relative; display: flex; flex-direction: column;
+    min-width: 0; position: relative; display: flex; flex-direction: column; align-self: start;
     border: 1.5px solid var(--zc); background: var(--zbg);
   }
   .zone:first-of-type { border-top-left-radius: 15px; border-bottom-left-radius: 15px; }
@@ -127,19 +121,21 @@
     max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   }
   .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; flex: 1; padding: 10px 8px 12px; }
-  /* unallocated memory up to the runtime-reported max: tiled free memory blocks + compact stats */
-  .zone.freezone { border-style: dashed; }
-  .free-body {
-    position: relative; flex: 1; min-height: 0; overflow: hidden;
-    background-color: rgba(20, 26, 38, .55);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='68' height='40' viewBox='0 0 68 40'%3E%3Crect x='3' y='3' width='62' height='34' rx='8' fill='rgba(138,148,167,0.07)' stroke='rgba(138,148,167,0.32)' stroke-dasharray='4 3'/%3E%3C/svg%3E");
-    background-size: 68px 40px;
+  /* unallocated memory up to the runtime-reported max: actual coarse free memory blocks */
+  .zone.freezone { border-style: dashed; background: rgba(16, 21, 31, .72); }
+  .free-body { display: flex; flex-direction: column; }
+  .free-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px; padding: 10px 8px 4px; align-content: start;
+  }
+  .fblock {
+    height: 34px; border: 1px dashed rgba(138,148,167,.42); border-radius: 7px;
+    background: rgba(138,148,167,.075);
   }
   .free-meta {
-    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1;
-    display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 7px;
+    display: flex; flex-direction: column; gap: 2px; margin: 4px 8px 8px; padding: 6px 8px 7px;
     background: rgba(8, 12, 19, .86); border: 1px solid rgba(138,148,167,.22);
-    border-radius: 8px; backdrop-filter: blur(3px);
+    border-radius: 8px;
   }
   .free-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 9.5px; line-height: 1.5; }
   .free-k { flex: none; color: #78859b; }
@@ -466,9 +462,12 @@
         + '<div class="zone-top"><span class="ztag">FREE</span>'
         + '<span class="zname" title="未被程序使用的剩余内存块">空闲内存块 · 未分配</span></div>'
         + '<span class="pill" id="freeStat">–</span></header>'
-        + '<div class="free-body"><div class="free-meta">'
+        + '<div class="free-body">'
+        + '<div class="free-grid" id="freeGrid"></div>'
+        + '<div class="free-meta">'
         + '<div class="free-row"><span class="free-k">上限</span><b id="freeMax">–</b></div>'
         + '<div class="free-row"><span class="free-k">来源</span><span class="free-src" id="freeSource">–</span></div>'
+        + '<div class="free-row"><span class="free-k">分块</span><span class="free-src" id="freeChunk">–</span></div>'
         + '<div class="free-row"><span class="free-k">空闲</span><b id="freeNow">–</b></div>'
         + '<div class="free-row"><span class="free-k">已分配</span><span id="freeUsed">–</span><span class="free-pct" id="freePct">–</span></div>'
         + '<div class="free-bar"><span id="freeBar"></span></div>'
@@ -525,7 +524,14 @@
     var w = mem.offsetWidth, h = mem.offsetHeight;
     if (!includeFree) {
       var fz = mem.querySelector('.freezone');
-      if (fz) w = fz.offsetLeft;
+      if (fz) {
+        w = fz.offsetLeft;
+        var usedH = 0;
+        mem.querySelectorAll('.zone:not(.freezone)').forEach(function (z) {
+          usedH = Math.max(usedH, z.offsetHeight);
+        });
+        if (usedH) h = usedH;
+      }
     }
     var sw = stageEl.clientWidth, sh = stageEl.clientHeight;
     if (!sw || !sh || !w || !h) return;
@@ -991,15 +997,31 @@
     return used;
   }
 
+  var FREE_BLOCK_TARGET = 24;
   function renderFreeZone(usedCells) {
     var m = state.memory;
     if (!m) return;
     var usedBytes = usedCells * cell();
     var freeBytes = Math.max(0, m.maxBytes - usedBytes);
     var pctUsed = m.maxBytes > 0 ? (usedBytes / m.maxBytes) * 100 : 0;
+    // coarse free blocks: at most 24 blocks (4 cols x 6 rows); block size derives from the runtime cap
+    var blockBytes = Math.max(1, Math.ceil(m.maxBytes / FREE_BLOCK_TARGET));
+    var freeBlocks = freeBytes > 0 ? Math.max(1, Math.ceil(freeBytes / blockBytes)) : 0;
+    if ($('freeGrid')) {
+      var html = '';
+      for (var i = 0; i < freeBlocks; i++) {
+        html += '<div class="fblock" title="空闲内存块 #' + (i + 1) + ' · ≈ ' + fmtBytes(blockBytes) + '"></div>';
+      }
+      $('freeGrid').innerHTML = html;
+    }
     if ($('freeStat')) $('freeStat').textContent = '空闲 ' + fmtBytes(freeBytes);
     if ($('freeMax')) $('freeMax').textContent = fmtBytes(m.maxBytes);
     if ($('freeSource')) { $('freeSource').textContent = m.source; $('freeSource').title = m.source; }
+    if ($('freeChunk')) {
+      var chunkTxt = '1 块 ≈ ' + fmtBytes(blockBytes) + ' · ' + freeBlocks + ' 块';
+      $('freeChunk').textContent = chunkTxt;
+      $('freeChunk').title = chunkTxt;
+    }
     if ($('freeNow')) $('freeNow').textContent = fmtBytes(freeBytes);
     if ($('freeUsed')) $('freeUsed').textContent = fmtBytes(usedBytes);
     if ($('freePct')) $('freePct').textContent = '已用 ' + fmtPercent(pctUsed);
