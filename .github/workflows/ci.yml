@@ -43,6 +43,21 @@ jobs:
           ./scripts/run-python.sh closure
           ./scripts/run-python.sh class
 
+      - name: Install LLDB for the C adapter
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lldb
+
+      - name: Regenerate C examples (LLDB adapter)
+        run: |
+          ./scripts/run-c.sh traverse
+          ./scripts/run-c.sh reference
+
+      - name: Regenerate JS examples (Node inspector adapter)
+        run: |
+          ./scripts/run-js.sh traverse
+          ./scripts/run-js.sh reference
+
       - name: Verify traces, previews and viewer script
         run: node scripts/verify.mjs
 

@@ -200,6 +200,11 @@ public class Tracer {
         meta.put("mainClass", mainClass);
         meta.put("language", "java");
         meta.put("adapter", "java-jdi");
+        List<Map<String, Object>> regions = new ArrayList<>();
+        regions.add(region("stack", "STACK", "线程栈", 3, 24));
+        regions.add(region("heap", "HEAP", "堆 · 对象与数组", 4, 32));
+        regions.add(region("static", "META", "元空间", 1, 8));
+        meta.put("regions", regions);
         meta.put("stepCount", steps.size());
         meta.put("truncated", truncated);
         meta.put("source", source);
@@ -219,6 +224,17 @@ public class Tracer {
      * Probes the real JVM configuration with the same arguments the target runs with
      * (java -XX:+PrintFlagsFinal -version) and derives object layout sizes from it.
      */
+
+    private static Map<String, Object> region(String slot, String tag, String name, int cols, int baseCells) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("slot", slot);
+        r.put("tag", tag);
+        r.put("name", name);
+        r.put("cols", cols);
+        r.put("baseCells", baseCells);
+        return r;
+    }
+
     private static Map<String, Object> probeConfig(String javaBin, List<String> jvmArgs) {
         Map<String, String> flags = new HashMap<>();
         try {

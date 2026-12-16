@@ -64,11 +64,12 @@
       值如何沿格子移动、对象何时不可达。面向计算机系统课学生与编程初学者。
     </p>
     <p class="lead" style="font-size:14px;margin-top:6px">
-      已接入 adapter：<strong>Java（JDI 真实执行追踪）</strong> + <strong>Python（基础版，sys.settrace）</strong>；C / C++、JavaScript 等按 <code>adapters/README.md</code> 的契约接入同一份 trace JSON。
+      已接入 adapter：<strong>Java（JDI）</strong> + <strong>Python（sys.settrace）</strong> + <strong>C（LLDB）</strong> + <strong>JavaScript（Node Inspector）</strong>；区域样式由 <code>meta.regions</code> 按语言声明（不是所有语言都叫“堆 / 栈 / 元空间”）。
     </p>
     <div class="links">
       <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
       <a class="btn" href="preview-py-traverse.html">Python 遍历示例</a>
+      <a class="btn" href="preview-c-traverse.html">C 遍历示例</a>
       <a class="btn" href="ide.html">在线编程（需要运行服务）</a>
       <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
       <a class="btn" href="https://github.com/sumrainli/mem-viz">GitHub 源码</a>
@@ -106,6 +107,30 @@
       <div class="tag">Python · 类属性 / dict / set</div>
       <div class="t">class_demo.py</div>
       <div class="d">Counter.total 进静态区、__slots__ 实例字段；dict 键字段更新、set 增元素都在各自容器框内。</div>
+    </a>
+  </div>
+
+  <h2>在线示例 · C / JavaScript（基础版 adapter）</h2>
+  <div class="grid">
+    <a class="card" href="preview-c-traverse.html">
+      <div class="tag">C · malloc 数组遍历</div>
+      <div class="t">traverse_demo.c</div>
+      <div class="d">malloc int[4] 进堆、for 遍历；游标 i 移动。三区为 STACK 栈 / HEAP 堆 / <strong>DATA 静态区</strong>。</div>
+    </a>
+    <a class="card" href="preview-c-reference.html">
+      <div class="tag">C · 结构体 / 指针 / 全局区</div>
+      <div class="t">reference_demo.c</div>
+      <div class="d">结构体 User 指针、别名、字符串指针替换、全局 counter 进 DATA 静态区。</div>
+    </a>
+    <a class="card" href="preview-js-traverse.html">
+      <div class="tag">JS · 数组遍历</div>
+      <div class="t">traverse_demo.js</div>
+      <div class="d">Node Inspector 行级单步；数组元素与游标 i，模块变量 lastSum 进 <strong>GLOBAL 全局环境</strong>。</div>
+    </a>
+    <a class="card" href="preview-js-reference.html">
+      <div class="tag">JS · 对象 / Set / 全局环境</div>
+      <div class="t">reference_demo.js</div>
+      <div class="d">对象别名 user/alias、字段修改、Set 集合、模块全局 totalBirthdays 变化。</div>
     </a>
   </div>
 
@@ -147,7 +172,7 @@
   <ul>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
     <li><strong>一整块内存空间 + 三色外框</strong>：STACK 蓝、HEAP 青绿、META 紫三道外框紧贴相邻，共同围成一整块内存板；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
-    <li><strong>块大小按 adapter 写入的 <code>meta.config</code> 计算</strong>：Java 1 格 = 4B（由 JVM 压缩指针 / 对齐实测推导）；Python 1 格 = 8B（64 位字，引用 8B / 1 格、对象头 16B / 2 格、list 头 32B / 4 格）。</li>
+    <li><strong>块大小与区域由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域标签与列数——Java <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；不是所有语言都分“堆 / 栈 / 元空间”。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
 
@@ -164,13 +189,15 @@ JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
 ./scripts/run-python.sh reference   # Python 引用/对象
 ./scripts/run-python.sh closure     # Python 闭包 cell
 ./scripts/run-python.sh class       # Python 类属性/dict/set
+./scripts/run-c.sh traverse         # C malloc 数组遍历
+./scripts/run-js.sh reference        # JS 对象/Set/全局环境
 node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code></pre>
     </div>
     <div>
       <p>管线很简单，三块各自独立：</p>
       <ul>
         <li><code>adapters/java/</code>：Java 适配器（纯 JDK JDI：编译 → JDWP 启动 → 单步快照 → trace JSON）</li>
-        <li><code>adapters/python/</code>：Python 基础适配器（<code>sys.settrace</code> 行级追踪 + 可达性 BFS）</li>
+        <li><code>adapters/python/</code> / <code>adapters/c/</code> / <code>adapters/js/</code>：Python（<code>sys.settrace</code>）、C（LLDB）、JS（Node Inspector）基础适配器</li>
         <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），按 <code>meta.config</code> 动态换算格宽与字节</li>
         <li><code>server/</code> + <code>web/ide.html</code>：零依赖 Node 在线运行服务 + Docker 沙箱 + 分享链接</li>
         <li><code>samples/</code> / <code>samples/python/</code>：Java / Python 教学示例源码</li>
@@ -182,13 +209,13 @@ node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code><
   <h2>路线</h2>
   <ul>
     <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、Python adapter 基础版（sys.settrace）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按 meta.config 跨格 / 压栈弹栈与移动动画 / 数组游标）、9 份示例与对照。</li>
-    <li><strong>进行中</strong>：在线环境部署与打磨（持久化、分享过期清理、限流与账号配额）；Python adapter 继续完善（生成器、异常栈）。</li>
+    <li><strong>进行中</strong>：C / JS 也接入在线沙箱；在线环境部署与打磨；各 adapter 深化（Python 生成器/异常栈、C calloc/realloc、JS 闭包环境）。</li>
     <li><strong>之后</strong>：C / C++、JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>
 
   <footer>
     MIT License · <a href="https://github.com/sumrainli/mem-viz">sumrainli/mem-viz</a> ·
-    统一 trace 模型：语言无关 · 教学近似（Java 4B/格、Python 8B/格；<code>#id</code> 是逻辑 ID / JDI uniqueID，不是真实内存地址）。
+    统一 trace 模型：语言无关 · 教学近似（Java/C 4B/格、Python/JS 8B/格；<code>#id</code> 是逻辑 ID / JDI uniqueID，C 指针以块地址映射逻辑 ID；均非教学板上的真实地址）。
   </footer>
 </div>
 </body>

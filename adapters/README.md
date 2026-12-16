@@ -25,6 +25,11 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
     "truncated": false,           // 超过步数上限时为 true
     "source": "…完整源码…",       // 查看器左侧源码区直接展示
     "generatedAt": "2026-…Z",     // ISO-8601，可选
+    "regions": [                  // 区域声明（查看器按此渲染标签 / 列数 / 基准容量）
+      { "slot": "stack",  "tag": "STACK", "name": "调用栈", "cols": 3, "baseCells": 24 },
+      { "slot": "heap",   "tag": "HEAP",  "name": "堆",     "cols": 4, "baseCells": 32 },
+      { "slot": "static", "tag": "DATA",  "name": "静态区",  "cols": 1, "baseCells": 8 }   // 可省略
+    ],
     "config": {
       "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
       "referenceBytes": 4,        // 引用 / 指针宽度（字节）
@@ -110,6 +115,24 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 - 运行：`./scripts/run-python.sh traverse|recursion|reference|closure|class` → `out/trace-py-*.json` + `out/preview-py-*.html`（5 个示例）。
 - 已知限制：单文件、主线程、仅源文件内帧；`int/float` 简化为 8B 原始值槽（CPython 里它们是对象）；`set` 元素顺序按排序展示、无集合语义顺序；不建模生成器帧、装饰器描述符内部；`id` 为首次出现顺序的逻辑 ID，不是真实地址；默认 400 步 / 200 对象 / 10 秒，超限置 `truncated: true`。
 
+### 当前 C adapter（基础版，已实现）
+
+- 位置：`adapters/c/memviz_c_adapter.py`（CLI 包装器，`cc -g -O0` 编译）+ `adapters/c/trace_lldb.py`（在 LLDB 内执行的驱动）。
+- 采集：对源码每一行创建 LLDB 断点；在 `malloc` 上设断点记录请求字节数，`StepOut` 读取返回地址登记为 malloc 块；每行暂停读取栈帧参数/已声明局部变量、全局/静态变量、指针指向的 malloc 块/字符串并编码；逐行 diff 产出事件。
+- 区域：`STACK 栈·栈帧与局部变量`（cols 4, base 24）、`HEAP 堆·malloc 块`（cols 4, base 32）、`DATA 静态区`（cols 1, base 8）。
+- 配置：`cellBytes 4`、`referenceBytes 8`、`objectHeaderBytes 16`（malloc 块头）、`arrayHeaderBytes 16`、`frameHeaderBytes 16`、`objectAlignment 16`、`typeBytes {char:1, short:2, int:4, long:8, float:4, double:8, bool:1, pointer:8}`。
+- 运行：`./scripts/run-c.sh traverse|reference`。
+- 已知限制：单文件；需要 `cc`/`clang` 与 LLDB（含 Python 脚本支持）；只跟踪 `malloc`；x86-64 / arm64；局部/全局聚合变量展开为 `name.field` / `name[i]` 槽位；同一行声明在下一步才可见。
+
+### 当前 JavaScript adapter（基础版，已实现）
+
+- 位置：`adapters/js/memviz_js_adapter.mjs`（Node 18+，零依赖）。
+- 采集：子进程 `node --inspect-brk` 运行源码，adapter 通过 CDP WebSocket 附着；`Debugger.stepInto` 逐行暂停并跳过 Node 内部脚本帧；读取 callFrames 的 local/block 作用域与底层 CommonJS 模块作用域；页面内编码器用 WeakMap/Map 分配稳定逻辑 ID，递归编码原始值、字符串、数组、Set、Map、Date、RegExp、Error、函数与普通对象；`return`/调用通过帧数变化发事件。
+- 区域：`STACK 调用栈·函数帧`（cols 3, base 24）、`HEAP 堆·对象/数组/函数`（cols 4, base 32）、`GLOBAL 全局环境`（cols 1, base 8，顶层模块数据绑定；模块函数声明跳过）。
+- 配置：`cellBytes 8`、`referenceBytes 8`、`objectHeaderBytes 16`、`arrayHeaderBytes 32`、`frameHeaderBytes 16`、`objectAlignment 8`、`typeBytes {int:8, float:8, boolean:4, undefined:4, bigint:8, symbol:4}`。
+- 运行：`./scripts/run-js.sh traverse|reference`。
+- 已知限制：单文件 CommonJS 风格脚本；标准 Inspector 不暴露闭包环境（函数显示为堆对象）；getter 属性跳过；Map 键字符串化；主线程。
+
 ## 4. 接入新语言的建议顺序
 
 1. 先实现“单步快照 + 变量 / 引用 / 堆图”跑通一份 `trace.json`，用 `node viewer/build-preview.mjs <trace.json> <out.html>` 直接在查看器里看效果。
@@ -118,12 +141,13 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 ### 候选实现路径（待做）
 
-| 语言 | 采集机制 | 说明 |
+| 语言 | 采集机制 | 状态 |
 |---|---|---|
-| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **已实现基础版**（`adapters/python`，含 dict/set/闭包/类属性）；引用是逻辑 ID 而非地址 |
-| C / C++ | GDB/MI 或 LLDB 调试器 + DWARF | 可展示真实指针地址、字节偏移、结构体布局 |
-| JavaScript / TypeScript | Node inspector / V8 堆快照或插桩 | 对象与闭包、原型链可视化 |
+| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **已实现基础版**（`adapters/python`，dict/set/闭包/类属性/`__slots__`） |
+| C | LLDB 行断点 + malloc 断点 | **已实现基础版**（`adapters/c`；GDB 驱动/`calloc`/DWARF 细节待补） |
+| JavaScript | Node `--inspect-brk` + CDP 行级单步 | **已实现基础版**（`adapters/js`；闭包环境不可见，仅函数对象/属性） |
+| C++ / Go / Rust … | 调试器 + DWARF / IR 插桩 | 待做 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 查看器现已支持按 `meta.config.cellBytes / frameHeaderBytes / typeBytes` 动态换算格数与字节（Java 4B 格、Python 8B 格共用同一份 viewer）。
-> 仍需泛化的待办：静态区固定 1 列 8 格、地址展示（C 指针地址 vs Java/Python 逻辑 `#id`）的 UI 尚未区分、并发/线程视图未建模；新语言 adapter 可按现有字段先跑通，再一起补齐。
+> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 动态渲染区域标签、列数与基准容量（`stack`/`heap` 必选，`static` 可省略；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
+> 仍需泛化的待办：真实指针地址 vs 逻辑 `#id` 的 UI 尚未区分、并发/线程视图未建模、DWARF/复杂类型布局待补；新语言 adapter 可按现有字段先跑通，再一起补齐。

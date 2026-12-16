@@ -17,6 +17,10 @@ const expected = {
   'trace-py-reference.json': { steps: 16, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-closure.json': { steps: 26, source: 'closure_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-class.json': { steps: 21, source: 'class_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-c-traverse.json': { steps: 20, source: 'traverse_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-c-reference.json': { steps: 11, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-js-traverse.json': { steps: 23, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
+  'trace-js-reference.json': { steps: 13, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
 };
 
 const previews = {
@@ -31,6 +35,10 @@ const previews = {
   'trace-py-reference.json': 'preview-py-reference.html',
   'trace-py-closure.json': 'preview-py-closure.html',
   'trace-py-class.json': 'preview-py-class.html',
+  'trace-c-traverse.json': 'preview-c-traverse.html',
+  'trace-c-reference.json': 'preview-c-reference.html',
+  'trace-js-traverse.json': 'preview-js-traverse.html',
+  'trace-js-reference.json': 'preview-js-reference.html',
 };
 
 function fail(msg) {
@@ -49,6 +57,11 @@ for (const [file, exp] of Object.entries(expected)) {
   if (exp.adapter !== undefined && trace.meta.adapter !== exp.adapter) fail(`${file}: adapter=${trace.meta.adapter}`);
   const cfg = trace.meta.config;
   if (exp.cellBytes !== undefined && cfg.cellBytes !== exp.cellBytes) fail(`${file}: cellBytes=${cfg.cellBytes}`);
+  if (exp.staticTag !== undefined) {
+    const regs = trace.meta.regions || [];
+    const st = regs.find((r) => r.slot === 'static');
+    if (!st || st.tag !== exp.staticTag) fail(`${file}: static region tag=${st ? st.tag : 'missing'}`);
+  }
   if (exp.compressedOops !== undefined && cfg.compressedOops !== exp.compressedOops) {
     fail(`${file}: compressedOops=${cfg.compressedOops}`);
   }

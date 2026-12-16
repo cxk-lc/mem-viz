@@ -571,6 +571,11 @@ class PythonTracer:
             "source": source,
             "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "config": self.model.config,
+            "regions": [
+                {"slot": "stack", "tag": "STACK", "name": "调用栈 · 函数帧", "cols": 3, "baseCells": 24},
+                {"slot": "heap", "tag": "HEAP", "name": "堆 · 对象与容器", "cols": 4, "baseCells": 32},
+                {"slot": "static", "tag": "GLOBAL", "name": "全局区", "cols": 1, "baseCells": 8},
+            ],
         }
         return {"meta": meta, "steps": self.steps}
 

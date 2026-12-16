@@ -3,39 +3,46 @@
 一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的 **64 格内存板**。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
 
 - **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时（schema 见下文）。
-- **已接入 adapter**：
+- **已接入 adapter（15 份示例）**：
   - **Java**（`adapters/java`，JDK JDI 真实执行追踪）——6 份示例；
-  - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）。
-- **规划中**：C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript 等 adapter 按 [adapters/README.md](adapters/README.md) 的契约接入同一份 trace JSON 与同一个查看器；**新增一门语言 = 新增一个 adapter**。
+  - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）；
+  - **C（基础版）**（`adapters/c`，LLDB 行断点 + `malloc` 断点）——2 份示例（`malloc` 数组遍历 / 结构体指针、别名、字符串、全局变量）；
+  - **JavaScript（基础版）**（`adapters/js`，Node.js Inspector 子进程单步）——2 份示例（数组遍历与游标 / 对象、Set、模块全局环境）。
+- **区域并非所有语言都叫“堆 / 栈 / 元空间”**：查看器的三个区域由 adapter 在 `meta.regions` 中声明（标签、名称、列数、基准容量），**第三区按语义命名**：Java 是 `META 元空间`，Python 是 `GLOBAL 全局区`，C 是 `DATA 静态区`，JS 是 `GLOBAL 全局环境`；`static` 区域可省略（只需要 `stack` + `heap` 的运行时）。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
 
 ![内存板预览](docs/preview.svg)
 
-> TraverseDemo 第 10 步（Java adapter 产出）：栈帧框包住自己的变量；数组框包住数组头和连续元素格；蓝 / 青绿 / 紫区分 STACK / HEAP / META。
+> TraverseDemo 第 10 步（Java adapter 产出）：整块连续内存板由蓝 / 青绿 / 紫三色外框紧贴划分；栈帧框包住自己的变量，数组框包住数组头和连续元素格。
 
 **在线示例**（GitHub Pages）：
 Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
 Python：[遍历（游标 i）](https://memviz.movtrue.com/preview-py-traverse.html) · [递归 fact(4)](https://memviz.movtrue.com/preview-py-recursion.html) · [引用与对象](https://memviz.movtrue.com/preview-py-reference.html) · [闭包 cell](https://memviz.movtrue.com/preview-py-closure.html) · [类属性 / dict / set](https://memviz.movtrue.com/preview-py-class.html)
+C：[malloc 数组遍历](https://memviz.movtrue.com/preview-c-traverse.html) · [结构体指针与全局区](https://memviz.movtrue.com/preview-c-reference.html)
+JS：[数组遍历与游标](https://memviz.movtrue.com/preview-js-traverse.html) · [对象 / Set / 全局环境](https://memviz.movtrue.com/preview-js-reference.html)
 · [项目主页](https://memviz.movtrue.com/)
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、帧 locals/全局变量、str/list/tuple/dict/set/frozenset/实例 `__dict__`/`__slots__`/闭包 cell、类属性进静态区、返回逐帧弹栈）；语言无关查看器（容器包住自己的格子、按 `meta.config` 跨格、压栈 / 弹栈 / 入堆动画、移动 token、数组游标、set 元素格、悬停高亮）；11 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**`meta.regions` 动态区域标签/列数/容量**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
 - **已完成（基础版）**：Web 在线编程环境——`web/ide.html` 编辑器 + `server/server.mjs` 运行服务、Docker 沙箱（无网络 / 只读根 / 非 root / 资源与超时限制）、python + java 在线运行、编译/语法错误回显、运行结果内嵌查看器、`/s/<id>` 分享链接。
-- **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、继续完善 Python adapter（生成器帧、装饰器属性、异常栈跟踪）。
-- **之后**：C / C++、JavaScript / TypeScript adapter；更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
+- **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、把 C / JS 也接入在线沙箱；继续完善各 adapter（Python 生成器/异常栈、C calloc/realloc 与数组表达式、JS 闭包环境）。
+- **之后**：更多语言（C++ / Go / Rust 等）、更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
 
 ## 目录
 
 ```
 mem-viz/
 ├── adapters/
-│   ├── README.md             # adapter 契约：如何为任意语言产出统一 trace JSON
+│   ├── README.md             # adapter 契约：trace JSON、meta.regions、如何接入新语言
 │   ├── java/src/memviz/      # Java adapter（纯 JDK，无第三方依赖）
 │   │   ├── Tracer.java       # CLI：编译 → JDWP 启动 → JDI 单步 → 输出 trace
 │   │   ├── Snapshotter.java  # 单步快照：栈帧 locals/this、可达堆图、静态字段
 │   │   ├── Val / FrameInfo / HeapObj / LocalVar / Snapshot
 │   │   └── Json.java         # 极简 JSON 序列化
-│   └── python/memviz_py_adapter.py  # Python adapter（基础版）：sys.settrace 行级追踪
+│   ├── python/memviz_py_adapter.py  # Python adapter（基础版）：sys.settrace 行级追踪
+│   ├── c/memviz_c_adapter.py        # C adapter 包装器：cc 编译 + 调用 LLDB
+│   ├── c/trace_lldb.py              # LLDB 驱动：行断点 / malloc 断点 / 帧与全局变量编码
+│   └── js/memviz_js_adapter.mjs     # JS adapter：Node --inspect-brk 子进程 + CDP 单步
 ├── samples/                  # Java adapter 示例
 │   ├── ReferenceDemo.java    # 构造器、别名引用、字段修改、静态字段、置 null
 │   ├── ArrayDemo.java        # 数组创建、逐格写入、for 遍历（索引游标移动）
@@ -48,6 +55,12 @@ mem-viz/
 │   ├── reference_demo.py     # 对象(User)、别名引用、字段修改、置 None
 │   ├── closure_demo.py       # 闭包：两个独立 function/cell 对象、nonlocal 修改共享 cell
 │   └── class_demo.py         # 类属性 Counter.total、__slots__ 实例、dict 字段更新、set 增元素
+├── samples/c/                # C adapter 示例
+│   ├── traverse_demo.c       # malloc int[4] + for 遍历（游标 i）
+│   └── reference_demo.c      # 结构体指针、别名、字符串指针、全局 counter
+├── samples/js/               # JS adapter 示例
+│   ├── traverse_demo.js      # 数组遍历与游标 i，模块全局 lastSum
+│   └── reference_demo.js     # 对象别名/字段修改、Set、模块全局 totalBirthdays
 ├── viewer/
 │   ├── index.html            # 语言无关内存板查看器（容器嵌套 + 按配置跨格 + 动画）
 │   └── build-preview.mjs     # 把任意 trace.json 内嵌成自包含的 preview.html
@@ -59,8 +72,10 @@ mem-viz/
 │   ├── index.html            # 演示站首页
 │   └── ide.html              # 在线编程页（编辑器 + 运行 + 内嵌内存板 + 分享）
 ├── scripts/run.sh            # Java adapter：编译 → 追踪示例 → 生成 preview
-├── scripts/run-python.sh     # Python adapter：追踪示例 → 生成 preview（traverse/recursion/reference/closure/class）
-├── scripts/verify.mjs        # 校验所有 trace 步数、config 与内嵌预览
+├── scripts/run-python.sh     # Python adapter（traverse/recursion/reference/closure/class）
+├── scripts/run-c.sh          # C adapter（traverse/reference）
+├── scripts/run-js.sh         # JS adapter（traverse/reference）
+├── scripts/verify.mjs        # 校验全部 15 份 trace 步数、config、regions 与内嵌预览
 ├── web/index.html            # 演示站首页（GitHub Pages）
 ├── docs/preview.svg          # README 预览截图
 ├── .github/workflows/        # CI（追踪 + 校验）与 Pages 部署
@@ -71,7 +86,7 @@ mem-viz/
 
 ## 快速开始
 
-依赖：JDK 17+（Java adapter；开发环境 25，CI 用 21）、Python 3.10+（Python adapter；CI 用 3.13）、Node 18+（仅用于生成内嵌预览，CI 用 22）。查看器本身无依赖，可播放任意 adapter 产出的 trace JSON。
+依赖：JDK 17+（Java adapter；开发环境 25，CI 用 21）、Python 3.10+（Python adapter；CI 用 3.13）、C 编译器 + LLDB（C adapter；macOS Xcode CLT，Linux 安装 `clang`/`lldb`）、Node 18+（JS adapter 与生成内嵌预览，CI 用 22）。查看器本身无依赖，可播放任意 adapter 产出的 trace JSON。
 
 ```bash
 git clone https://github.com/sumrainli/mem-viz.git
@@ -83,8 +98,34 @@ cd mem-viz
 ./scripts/run.sh TraverseDemo          # → out/trace-TraverseDemo.json + out/preview-traverse.html
 JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
                                        # → out/trace-SizeDemo-nooops.json + out/preview-size-nooops.html
-node scripts/verify.mjs                # 校验步数、config 与预览脚本
+
+./scripts/run-python.sh class          # Python → out/preview-py-class.html
+./scripts/run-c.sh traverse            # C → out/trace-c-traverse.json + out/preview-c-traverse.html
+./scripts/run-js.sh reference          # JS → out/trace-js-reference.json + out/preview-js-reference.html
+node scripts/verify.mjs                # 校验全部 15 份 trace / 预览（6 Java + 5 Python + 2 C + 2 JS）
 ```
+
+### 区域模型（`meta.regions`）
+
+并非所有语言都按 Java 的“堆 / 栈 / 元空间”划分。MemViz 的查看器只负责渲染，区域由 adapter 声明：
+
+```jsonc
+"regions": [
+  { "slot": "stack",  "tag": "STACK", "name": "调用栈",   "cols": 3, "baseCells": 24 },
+  { "slot": "heap",   "tag": "HEAP",  "name": "堆",       "cols": 4, "baseCells": 32 },
+  { "slot": "static", "tag": "GLOBAL","name": "全局区",    "cols": 1, "baseCells": 8 }
+]
+```
+
+| adapter | 第一区 | 第二区 | 第三区（语义不同） |
+|---|---|---|---|
+| Java | `STACK` 线程栈 | `HEAP` 堆 · 对象与数组 | `META` **元空间**（静态字段 / 类元数据） |
+| Python | `STACK` 调用栈 · 函数帧 | `HEAP` 堆 · 对象与容器 | `GLOBAL` **全局区**（模块 globals） |
+| C | `STACK` 栈 · 栈帧与局部变量 | `HEAP` 堆 · malloc 块 | `DATA` **静态区**（.data / .bss 全局、静态、字符串常量） |
+| JavaScript | `STACK` 调用栈 · 函数帧 | `HEAP` 堆 · 对象 / 数组 / 函数 | `GLOBAL` **全局环境**（模块作用域） |
+
+- 列数（`cols`）、基准容量（`baseCells`）、标签与名称都由 adapter 决定；`stack` / `heap` 必选，`static` 可省略（没有全局/静态区的运行时只画两个区域）。
+- 当前四个 adapter 恰好都有“调用栈 + 堆 + 全局/静态数据”三类教学桶，但**含义不同**：C 没有元空间，第三区是 `.data/.bss`；JS 的模块作用域不是 Metaspace；查看器不再写死 `META`。
 
 - 产物：`out/trace-*.json` 是追踪结果（含 `meta.config` 实际 JVM 布局参数）；`out/preview-*.html` 是内嵌数据的自包含页面，直接双击打开。
 - `JVM_ARGS` 会同时传给被追踪 JVM 和配置探测（`-XX:+PrintFlagsFinal -version`），所以尺寸随真实开关变化。
@@ -211,13 +252,37 @@ value = { kind:"primitive", type, value } | { kind:"ref", type, id, display? } |
 ./scripts/run-python.sh reference     # → out/trace-py-reference.json + out/preview-py-reference.html
 ./scripts/run-python.sh closure       # → out/trace-py-closure.json + out/preview-py-closure.html
 ./scripts/run-python.sh class         # → out/trace-py-class.json + out/preview-py-class.html
-node scripts/verify.mjs               # 校验全部 11 份 trace / 预览（6 Java + 5 Python）
+node scripts/verify.mjs               # 校验全部 15 份 trace / 预览（6 Java + 5 Python + 2 C + 2 JS）
 ```
 
 - 采集：`sys.settrace` 行级事件（`line` / `return`），包含模块帧和函数帧（类体帧跳过）；局部变量取 `f_locals`（Python 3.13 的 `f_locals` 含闭包自由变量），模块全局变量进静态区；从栈帧 locals 与全局变量做 BFS 可达性，支持 `str`、`list`、`tuple`、`dict`（键作字段）、`set` / `frozenset`（`kind: "set"`，按稳定顺序排成元素格）、带 `__dict__` 或 `__slots__` 的实例、闭包函数（`function <name>` 对象，字段 `cell <freevar>` 对应共享 cell）；循环引用安全。
 - 类属性：源码中定义的类的数据属性（跳过方法 / 描述符 / dunder）写入静态区，键为 `Class.attr`（例如 `Counter.total`），修改时产生 `static` 事件。
 - 尺寸（教学近似，`meta.config`）：**1 格 = 8B**（64 位字）、引用 8B / 1 格、对象头 16B / 2 格、list 头简化为 32B / 4 格、帧头 16B / 2 格、16B 对齐、`int/float/bool` 各占 1 个 8B 值槽。查看器按每份 trace 的 `meta.config` 动态计算格宽与字节数，不写死 4B。
 - 已知限制：单文件、主线程、仅追踪源文件内帧；`int/float` 简化成原始值槽（CPython 中它们实际上是对象）；`set` 为确定性展示按 `repr` 排序，元素无语义顺序；不建模生成器帧、装饰器描述符内部、多继承 MRO 细节；`id` 是首次出现顺序的逻辑 ID，不是真实地址；默认最多 400 步 / 200 对象 / 10 秒超时（触发则 `truncated: true`）。
+
+### C adapter（基础版，LLDB）
+
+```bash
+./scripts/run-c.sh traverse      # → out/trace-c-traverse.json + out/preview-c-traverse.html
+./scripts/run-c.sh reference     # → out/trace-c-reference.json + out/preview-c-reference.html
+```
+
+- 采集：`cc -g -O0` 编译后由 LLDB 批处理驱动（`adapters/c/trace_lldb.py`）在源码每一行设断点；在 `malloc` 处设断点记录 `(size)`，`StepOut` 取返回值地址，从而把指针变量映射为“malloc 块”；每个源码行暂停时读取栈帧（参数 + 已声明局部变量）、全局/静态变量（stack/static 区域）、指向 malloc 块/字符串的指针，按 `line / call / return` 做事件 diff。
+- 尺寸（教学近似）：**1 格 = 4B**（与 Java 相同格宽）、指针 8B / 2 格、帧头 16B / 4 格（保存的 rbp + 返回地址）、malloc 块头 16B / 4 格、16B 对齐；`typeBytes` 按 C 类型（char 1 / short 2 / int 4 / long 8 / float 4 / double 8 / bool 1）。
+- 区域：`STACK 栈·栈帧与局部变量`、`HEAP 堆·malloc 块`、`DATA 静态区`（.data/.bss 全局与静态变量）。
+- 已知限制：单文件 C、x86-64 / arm64（仅这两种 ABI 的寄存器）；只跟踪 `malloc`（不跟踪 `calloc/realloc`）；同一行上的声明在该行执行后下一步才显示；局部/全局聚合变量（结构体、数组）会展开为 `name.field` / `name[i]` 槽位；字符串字面量显示为 `char[]` 字符串堆块；需本机安装可用 LLDB。
+
+### JavaScript adapter（基础版，Node Inspector）
+
+```bash
+./scripts/run-js.sh traverse      # → out/trace-js-traverse.json + out/preview-js-traverse.html
+./scripts/run-js.sh reference     # → out/trace-js-reference.json + out/preview-js-reference.html
+```
+
+- 采集：子进程 `node --inspect-brk` 运行源码，adapter 通过 CDP WebSocket 附着并逐行 `Debugger.stepInto`（跳过 Node 内部帧），每个暂停点读取 callFrames 的 local/block 作用域变量；注入页面内的编码器用 `WeakMap` 给对象稳定逻辑 ID，递归编码对象/数组/Set/Map/函数/字符串；CommonJS 模块作用域的顶层数据绑定进入 `GLOBAL` 区域（函数声明跳过）。
+- 尺寸（教学近似）：**1 格 = 8B**（64 位字）、引用 8B / 1 格、对象头 16B / 2 格、Array 头 32B / 4 格、帧头 16B / 2 格、8B 对齐；整数用 `int` 类型（1 格），非整数用 `float`；字符串、对象、数组、Set 都在 HEAP 中。
+- 区域：`STACK 调用栈·函数帧`、`HEAP 堆·对象/数组/函数`、`GLOBAL 全局环境`。
+- 已知限制：单文件 CommonJS 风格脚本、主线程；只跟踪源码文件内调用栈（跳过 Node 内部帧）；JS 引擎不通过标准 Inspector 暴露闭包环境，函数只显示为堆对象；getter 属性跳过、Map 键转字符串、Set 按插入顺序显示；`node --inspect-brk` 需 Node 18+（CI 用 22）。
 
 ## 当前 Java adapter：语义与已知限制（教学近似模型）
 
@@ -236,11 +301,11 @@ node scripts/verify.mjs               # 校验全部 11 份 trace / 预览（6 J
 - **示例库**：值传递 vs 引用传递、GC 可达性、不可变 String 与常量池、ArrayList 扩容、`equals` vs `==`、二维数组多游标。
 - **查看器**：时间轴步骤缩略图、点击变量聚焦引用链、二维布局适配小屏。
 - **数据层**：多文件源码、方法返回值展示（`MethodExitEvent` 可拿到返回值）、多线程切换。
-- **语言适配器**：按 [adapters/README.md](adapters/README.md) 完善 Python（生成器、异常栈），再接 C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript。
+- **语言适配器**：按 [adapters/README.md](adapters/README.md) 完善 Python（生成器、异常栈）、C（calloc/realloc、DWARF 类型）、JS（闭包环境）；再把 C / JS 接入在线沙箱；之后 C++ / Go / Rust 等。
 - **形态**：Web 主产品稳定后，再做 VS Code 扩展薄壳（调用本地 adapter + Webview 复用 viewer）；IntelliJ 插件按需再评估。
 
 ## 开发与维护
 
-- 修改 adapter / viewer 后：Java 运行 `./scripts/run.sh <示例>`，Python 运行 `./scripts/run-python.sh <示例>`，重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上。修改在线服务后运行 `node server/test.mjs`。CI 在 JDK 21 + Python 3.13 + Node 22 下重新生成并校验全部 11 份示例，并跑在线服务集成测试（本地回退模式）。
+- 修改 adapter / viewer 后：Java 运行 `./scripts/run.sh <示例>`，Python 运行 `./scripts/run-python.sh <示例>`，C 运行 `./scripts/run-c.sh <示例>`，JS 运行 `./scripts/run-js.sh <示例>`，重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上。修改在线服务后运行 `node server/test.mjs`。CI 在 JDK 21 + Python 3.13 + Node 22 + LLDB 下重新生成并校验全部 15 份示例，并跑在线服务集成测试（本地回退模式）。
 - `.github/workflows/pages.yml` 在 `main` 分支更新后自动发布演示站到 GitHub Pages（`web/index.html` + `out/preview*.html` + 截图）。
 - 欢迎提 Issue / PR；新增语言或运行时按"加一个 adapter 产出同一份 trace JSON"的方向扩展。
