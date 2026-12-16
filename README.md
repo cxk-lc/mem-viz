@@ -11,11 +11,11 @@
 > TraverseDemo 第 10 步（Java adapter 产出）：栈帧框包住自己的变量；数组框包住数组头和连续元素格；蓝 / 青绿 / 紫区分 STACK / HEAP / META。
 
 **在线示例**（GitHub Pages 部署后可用，当前均为 Java adapter）：
-[数组遍历](https://sumrainli.github.io/mem-viz/preview-traverse.html) ·
-[递归压栈/弹栈](https://sumrainli.github.io/mem-viz/preview-recursion.html) ·
-[指针压缩开](https://sumrainli.github.io/mem-viz/preview-size.html) ·
-[指针压缩关](https://sumrainli.github.io/mem-viz/preview-size-nooops.html) ·
-[项目主页](https://sumrainli.github.io/mem-viz/)
+[数组遍历](https://memviz.movtrue.com/preview-traverse.html) ·
+[递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) ·
+[指针压缩开](https://memviz.movtrue.com/preview-size.html) ·
+[指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html) ·
+[项目主页](https://memviz.movtrue.com/)
 
 ## 状态与路线
 
