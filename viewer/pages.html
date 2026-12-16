@@ -384,9 +384,6 @@
   var VADDR_BASE = 0x400000;          // conventional user-space text start
   var CODE_PAGES = 6, DATA_PAGES = 5, GUARD_PAGES = 1;
   var SWAP_AFTER = 5;                 // idle steps before an allocated page is swapped out
-  var renderSink = null;
-  function pushRenderCell(desc) { if (renderSink) renderSink.push(desc); }
-
   function inferKind(g) {
     if (g.kind === 'frames' || g.kind === 'objects' || g.kind === 'bindings') return g.kind;
     if (g.slot === 'stack') return 'frames';
@@ -401,16 +398,6 @@
     if (h.length === 3) h = h.replace(/./g, function (c) { return c + c; });
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
   }
-  function regionStyle(color) {
-    var c = parseHexColor(color) || [110, 160, 245];
-    var bg = [0, 1, 2].map(function (i) { return Math.round(9 + (c[i] - 9) * 0.12); });
-    return '--zc:rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',.82); '
-      + '--zhead:rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',.15); '
-      + '--zbg:rgba(' + bg[0] + ',' + bg[1] + ',' + bg[2] + ',.72); '
-      + '--ztext:' + color + ';';
-  }
-  // Regions come from meta.regions as declared by the adapter's language memory model.
-  // There is no fixed three-region / stack-heap-static requirement and no forced order.
   function normalizeRegions(meta) {
     var given = meta && Array.isArray(meta.regions) ? meta.regions : null;
     if (!given) {
@@ -447,16 +434,16 @@
     var mem = $('mem');
     mem.innerHTML = '';
 
-    // The address space is one linear array. Its size follows the real peak allocation,
+    // The address space is one linear array. Its size follows the peak slot count,
     // with room for the fixed code/data segments and the gap between heap and stack.
-    state.totalPages = Math.min(256, Math.max(96, (Number(state.peakCells) || 0) + 48));
+    state.totalPages = Math.max(96, state.peakCells + state.dataPages + CODE_PAGES + GUARD_PAGES + 36);
     state.segMeta = {
       total: state.totalPages,
       codeStart: 0,
       codeEnd: CODE_PAGES,
       dataStart: CODE_PAGES,
-      dataEnd: CODE_PAGES + DATA_PAGES,
-      heapStart: CODE_PAGES + DATA_PAGES,
+      dataEnd: CODE_PAGES + state.dataPages,
+      heapStart: CODE_PAGES + state.dataPages,
       stackTop: state.totalPages - 1 - GUARD_PAGES,
       stackEnd: state.totalPages
     };
@@ -696,67 +683,6 @@
       + ' data-cell-span="' + (span || 1) + '"';
   }
 
-  function cuts(span) {
-    var h = '';
-    for (var i = 1; i < span; i++) {
-      h += '<span class="cut" style="left: calc(' + i + ' * (100% + var(--cg)) / ' + span + ' - var(--cg) / 2)"></span>';
-    }
-    return h;
-  }
-
-  function cutsV(span) {
-    var h = '';
-    for (var i = 1; i < span; i++) {
-      h += '<span class="cut-h" style="top: calc(' + i + ' * (100% + var(--cg)) / ' + span + ' - var(--cg) / 2)"></span>';
-    }
-    return h;
-  }
-
-  // horizontal cells: --span records how many page cells this value occupies.
-  // The descriptor is collected so the real grid can place it at an exact row / column.
-  function blockHtml(cls, span, attrs, inner, extraStyle) {
-    var st = ['--span:' + span];
-    if (extraStyle) st.push(extraStyle);
-    var cutsHtml = cuts(span);
-    pushRenderCell({ cls: cls, span: span, attrs: attrs || '', inner: cutsHtml + inner, style: st.join('; ') });
-    return '<div class="cellblk ' + cls + '"'
-      + ' style="' + st.join('; ') + '"'
-      + (attrs ? ' ' + attrs : '') + '>' + cutsHtml + inner + '</div>';
-  }
-
-  // vertical blocks (bindings zone, 1 column wide): span rows.
-  function blockHtmlV(cls, span, attrs, inner, extraStyle) {
-    var st = [];
-    if (span > 1) st.push('grid-row: span ' + span);
-    if (extraStyle) st.push(extraStyle);
-    var cutsHtml = cutsV(span);
-    pushRenderCell({ cls: cls, span: span, attrs: attrs || '', inner: cutsHtml + inner, style: st.join('; ') });
-    return '<div class="cellblk ' + cls + '"'
-      + (st.length ? ' style="' + st.join('; ') + '"' : '')
-      + (attrs ? ' ' + attrs : '') + '>' + cutsHtml + inner + '</div>';
-  }
-
-  function freeBlk(region) {
-    var attrs = cellMeta('空闲内存页', '未存储数据（空闲）', 'free-page', 1);
-    pushRenderCell({ cls: 'free ' + region, span: 1, attrs: attrs, inner: '<span>空闲</span>', style: '', free: true });
-    return '<div class="cellblk free ' + region + '" ' + attrs + '><span>空闲</span></div>';
-  }
-
-  function padBlk(region) {
-    var inner = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 ' + unitLabel() + '</div>';
-    var attrs = cellMeta('对齐填充', '为了对齐边界而填充的空白格', 'padding', 1);
-    pushRenderCell({ cls: 'pad ' + region, span: 1, attrs: attrs, inner: inner, style: '', pad: true });
-    return '<div class="cellblk pad ' + region + '" ' + attrs + '>' + inner + '</div>';
-  }
-
-  function repeatFree(n, region) {
-    var s = '';
-    for (var i = 0; i < n; i++) s += freeBlk(region);
-    return s;
-  }
-
-  // ---------------------------------------------------------------- static rendering
-
   function buildCode(src) {
     var lines = String(src || '').replace(/\n$/, '').split('\n');
     $('code').innerHTML = lines.map(function (ln, i) {
@@ -842,19 +768,40 @@
     state.cfg = readConfig(data.meta || {});
     state.regions = normalizeRegions(data.meta || {});
     (state.regions || []).forEach(function (r) { r.cols = effectiveCols(r, state.cfg); });
-    // Adapters may supply per-step `regions` keyed by slot; mirror the first region of each
-    // kind into legacy frames/heap/statics so cursor/transition helpers keep working.
-    data.steps.forEach(function (s) {
-      if (!s.regions) return;
-      (state.regions || []).forEach(function (r) {
-        if (!Object.prototype.hasOwnProperty.call(s.regions, r.slot)) return;
-        if (r.kind === 'frames' && !Array.isArray(s.frames)) s.frames = s.regions[r.slot] || [];
-        if (r.kind === 'objects' && !Array.isArray(s.heap)) s.heap = s.regions[r.slot] || [];
-        if (r.kind === 'bindings' && !s.statics) s.statics = s.regions[r.slot] || {};
+    // Playback, reachability and animation consume the same complete arrays.
+    // Flatten explicitly declared slots only once, including frames-only traces.
+    data.steps.forEach(function (step) {
+      ['frames', 'objects', 'bindings'].forEach(function (kind) {
+        var key = {frames:'frames', objects:'heap', bindings:'statics'}[kind];
+        var slots = state.regions.filter(r => r.kind === kind && step.regions?.[r.slot] != null);
+        if (kind !== 'bindings') {
+          step[key] = slots.length ? slots.flatMap(r => regionData(step, r)) : step[key] || [];
+          return;
+        }
+        if (!slots.length) { step.statics = step.statics || {}; return; }
+        var bindings = Object.create(null);
+        for (const r of slots) {
+          const values = regionData(step, r);
+          const pairs = Array.isArray(values) ? values.map(v => [v.name, v.value]) : Object.entries(values);
+          for (const [name, value] of pairs) bindings[slots.length > 1 ? r.slot + '.' + name : name] = value;
+        }
+        step.statics = bindings;
       });
     });
-    // canvas capacity = peak of system-allocated cells (pages) observed during this run
+    // Size the teaching grid from the peak number of symbolic slots.
     state.peakCells = 0;
+    const bindingWidths = new Map();
+    data.steps.forEach(function (step) {
+      const values = Array.isArray(step.statics) ? step.statics.map(x => [x.name,x.value]) : Object.entries(step.statics);
+      for (const [key, value] of values) bindingWidths.set(key, Math.max(bindingWidths.get(key) || 0, valSpan(value)));
+    });
+    state.bindingOffset = new Map();
+    let start = CODE_PAGES;
+    for (const [key, width] of bindingWidths) {
+      state.bindingOffset.set(key, start);
+      start += width;
+    }
+    state.dataPages = Math.max(DATA_PAGES, start - CODE_PAGES);
     data.steps.forEach(function (s) {
       var n = countStepUsedCells(s);
       if (n > state.peakCells) state.peakCells = n;
@@ -951,7 +898,7 @@
     (step.frames || []).forEach(function (f) {
       (f.locals || []).forEach(function (l) { collectRefs(l.value, ids); });
     });
-    Object.keys(step.statics || {}).forEach(function (k) { collectRefs(step.statics[k], ids); });
+    Object.keys(step.statics || {}).forEach(function (k) { collectRefs(Array.isArray(step.statics) ? step.statics[k].value : step.statics[k], ids); });
     var heap = step.heap || [], byId = new Map();
     heap.forEach(function (o) { byId.set(String(o.id), o); });
     var queue = Array.from(ids);
@@ -1025,7 +972,7 @@
   function writePages(sim, start, descs, alloc, resident) {
     descs.forEach(function (d, i) {
       var p = start + i;
-      if (p >= sim.pages.length) return;
+      if (p < 0 || p >= sim.pages.length) return;
       sim.pages[p] = {
         allocated: true, segment: alloc.segment, owner: alloc.key, color: alloc.color,
         title: d.title, content: d.content, cellKind: d.cellKind,
@@ -1165,35 +1112,36 @@
     // Stack: bottom frame keeps its address; new frames are pushed toward lower addresses.
     var frames = step.frames || [], maxKey = frames.length - 1;
     Array.from(sim.frames.keys()).forEach(function (k) {
-      if (k > maxKey) { freeAlloc(sim, sim.frames.get(k)); sim.frames.delete(k); }
+      const old = sim.frames.get(k);
+      sim.pages.fill(null, old.start, old.start + old.size);
+      if (k > maxKey) { sim.freed++; sim.frames.delete(k); }
     });
-    var minStart = Infinity;
-    sim.frames.forEach(function (a) { minStart = Math.min(minStart, a.start); });
-    sim.nextStack = isFinite(minStart) ? minStart - 1 : state.segMeta.stackTop;
-    frames.forEach(function (f, i) {
-      var key = frames.length - 1 - i, size = frameCellCount(f), sig = signature(f);
-      var old = sim.frames.get(key);
-      if (old && old.size === size && old.sig === sig) { touchRange(sim, old.start, old.size); return; }
-      if (old) { freeAlloc(sim, old); sim.frames.delete(key); }
+    // Recompute offsets bottom-up. Changing a line number or a value
+    // must not push a new frame or consume another range of pages.
+    sim.nextStack = state.segMeta.stackTop;
+    sim.stackLow = sim.nextStack;
+    for (var i = frames.length - 1; i >= 0; i--) {
+      var f = frames[i], key = frames.length - 1 - i, size = frameCellCount(f);
       var place = allocStack(sim, size);
-      var alloc = { segment: 'stack', key: 'frame:' + key, color: regionColorFor('frames'), size: size, reused: false };
+      var alloc = { segment: 'stack', key: 'frame:' + key, color: regionColorFor('frames'), size: size };
       writePages(sim, place.start, frameDescriptors(f, i === 0, i), alloc, true);
-      sim.frames.set(key, { start: place.start, size: size, sig: sig, segment: 'stack', key: 'frame:' + key });
-    });
+      sim.frames.set(key, { start: place.start, size: size, segment: 'stack', key: alloc.key });
+    }
 
     // Data / global segment: stable bindings, written in place when values change.
     var staticObj = step.statics || {};
     var staticEntries = Array.isArray(staticObj)
       ? staticObj.map(function (it) { return [String(it.name), it.value]; })
       : Object.entries(staticObj);
+    var activeBindings = new Set(staticEntries.map(entry => entry[0]));
+    sim.bindings.forEach(function (alloc, key) {
+      if (!activeBindings.has(key)) { freeAlloc(sim, alloc); sim.bindings.delete(key); }
+    });
     staticEntries.forEach(function (entry, i) {
       var key = entry[0], v = entry[1], size = Math.max(1, valSpan(v)), sig = signature(v);
       var old = sim.bindings.get(key);
       if (old && old.size === size && old.sig === sig) { touchRange(sim, old.start, old.size); return; }
-      if (old) freeAlloc(sim, old);
-      var start = state.segMeta.dataStart;
-      sim.bindings.forEach(function (a) { start = Math.max(start, a.start + a.size); });
-      if (start + size > state.segMeta.dataEnd) start = state.segMeta.dataStart;
+      var start = state.bindingOffset.get(key);
       var alloc = { segment: 'data', key: 'binding:' + key, color: regionColorFor('bindings'), size: size, reused: false };
       writePages(sim, start, bindingDescriptors(key, v, i), alloc, true);
       sim.bindings.set(key, { start: start, size: size, sig: sig, segment: 'data', key: 'binding:' + key });
@@ -1230,239 +1178,6 @@
     return sim;
   }
 
-  // ---------------------------------------------------------------- region renderers
-  // A language memory model is an ordered list of regions rendered by one of three
-  // primitives: frames (call-stack containers), objects (heap containers), bindings (named values).
-
-  function renderFramesRegion(body, stat, data, region, sets, hasCall) {
-    var C = cfg();
-    var framesRaw = Array.isArray(data) ? data : [];
-    var cols = region.cols;
-    if (!framesRaw.length) {
-      // an empty region still shows one row of free memory blocks (no blank placeholder)
-      body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
-      if (stat) stat.textContent = '0 帧 · 0/' + cellsText(cols);
-      return 0;
-    }
-    var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
-    var used = 0, html = '';
-    frames.forEach(function (item) {
-      var f = item.f, idx = item.idx;
-      var depth = framesRaw.length - idx;
-      var fpos = '帧 ' + depth + (idx === 0 ? ' · 栈顶' : '');
-      var fname = (f.method === '<init>' ? f['class'] + '.<init>' : f.method) + '()';
-      var nf = hasCall && idx === 0;
-      var frameAttrs = 'data-frame="' + idx + '" ';
-      var slotSum = 0;
-      var slotHtml = (f.locals || []).map(function (l, li) {
-        var span = valSpan(l.value);
-        slotSum += span;
-        var key = idx + '|' + l.name;
-        var changed = sets.locals.has(key);
-        var alloc = sets.allocSlots.has(key);
-        var cls = 'rz slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
-        var inner = '<div class="b-top"><span class="sl" title="帧内槽位 ' + li + '">槽 ' + li + '</span>'
-          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
-          + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
-          + '<div class="b-val">' + valHtml(l.value) + '</div>';
-        var lAttrs = frameAttrs + 'data-slot="local-' + idx + '-' + esc(l.name) + '" '
-          + cellMeta('变量 · ' + l.name, valTypeLabel(l.value) + ' = ' + shortVal(l.value), 'local', span);
-        return blockHtml(cls, span, lAttrs, inner);
-      });
-      var frameCells = C.frameHeaderCells + slotSum;
-      used += frameCells;
-      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 ' + cellsText(C.frameHeaderCells) + '</span></div>'
-        + '<div class="b-main">' + esc(fname) + '</div>'
-        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + cellsText(frameCells) + '</div>';
-      var headAttrs = frameAttrs + cellMeta('栈帧头 · ' + fname, '方法 ' + f.method + '，源码第 ' + f.line + ' 行；局部变量 ' + (f.locals || []).length + ' 个', 'frame-head', C.frameHeaderCells);
-      var headCell = blockHtml('rz fhead' + (idx === 0 ? ' cur' : ''), C.frameHeaderCells, headAttrs, headInner);
-      html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
-        + headCell + slotHtml.join('') + '</div>';
-    });
-    // capacity is allocated from actual usage: round up to whole rows of this region's width
-    var rows = Math.max(1, Math.ceil(used / cols));
-    var cells = rows * cols;
-    var free = Math.max(0, cells - used);
-    body.innerHTML = html + (free
-      ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
-      : '');
-    if (stat) stat.textContent = framesRaw.length + ' 帧 · ' + used + '/' + cells + ' ' + unitLabel() + ' · ' + fmtBytes(used * cell());
-    return used;
-  }
-
-  function renderObjectsRegion(body, stat, data, region, sets, cursors) {
-    var C = cfg();
-    var cols = region.cols;
-    var list = (Array.isArray(data) ? data : []).slice().sort(function (a, b) {
-      return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
-    });
-    if (!list.length) {
-      body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
-      if (stat) stat.textContent = '0 对象 · 0/' + cellsText(cols);
-      return 0;
-    }
-    var totalUsed = 0, html = '';
-    list.forEach(function (o) {
-      var oid = String(o.id);
-      var isNew = sets.newIds.has(oid);
-      var color = objColor(oid);
-      var items = [];
-      var used = 0;
-      var pos = '块 ' + ((state.order.get(oid) || 0) + 1);
-      var oidAttrs = 'data-oid="' + esc(oid) + '" ';
-      function pushBlk(span, cls, attrs, inner) {
-        items.push(blockHtml('rz ' + cls, span, oidAttrs + (attrs || ''), inner));
-      }
-      function pushPads(n) {
-        for (var p = 0; p < n; p++) {
-          items.push(padBlk('rz'));
-          used += 1;
-        }
-      }
-
-      if (o.kind === 'string') {
-        var disp = o.display || '""';
-        var raw = disp.replace(/^"|"$/g, '');
-        var bytes = Math.max(1, raw.length);
-        var contentCells = Math.max(1, Math.min(cols, Math.ceil(bytes / cell())));
-        var oh = C.objectHeaderCells;
-        used = oh + contentCells;
-        pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '" '
-          + cellMeta('对象头 · ' + (o.type || 'str') + ' #' + oid, '字符串对象；内容 '+ raw + ' B', 'object-head', oh),
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + cellsText(oh) + '</span></div>'
-          + '<div class="b-main">' + esc(o.type || 'str') + '<span class="otype-note">#' + esc(oid) + '</span></div>');
-        pushBlk(contentCells, 'oval', cellMeta('字符串内容', disp, 'string-content', contentCells),
-          '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + ' B → ' + cellsText(contentCells) + '</span></div>'
-          + '<div class="b-val"><span class="chip">' + esc(disp) + '</span></div>');
-        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
-      } else if (o.kind === 'array' || o.kind === 'set') {
-        var isSet = o.kind === 'set';
-        var cur = isSet ? null : cursors.get(oid);
-        var els = o.elements || [];
-        var ah = C.arrayHeaderCells;
-        used = ah;
-        pushBlk(ah, 'ohead', ' data-objhead="' + esc(oid) + '" '
-          + cellMeta((isSet ? '集合头' : '数组头') + ' · ' + o.type + ' #' + oid, (isSet ? '元素数量 ' : '长度 ') + o.length, 'array-head', ah),
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">' + (isSet ? '集合头 ' : '数组头 ') + cellsText(ah) + '</span></div>'
-          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + ' · ' + (isSet ? '元素 ' : '长度 ') + o.length + '</span></div>');
-        els.forEach(function (v, i) {
-          var span = valSpan(v);
-          used += span;
-          var isCur = cur && cur.index === i;
-          var cellChanged = sets.fields.has(oid + '.' + i);
-          var cls = 'ecell' + (cellChanged ? ' changed' : '') + (isCur ? ' cursor' : '');
-          var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '') + ' '
-            + cellMeta((isSet ? '集合元素 #' : '数组元素 [') + i + (isSet ? '' : ']') + ' · ' + o.type + ' #' + oid,
-              valTypeLabel(v) + ' = ' + shortVal(v), isSet ? 'set-element' : 'array-element', span);
-          pushBlk(span, cls, attrs,
-            '<div class="b-top"><span class="sl">' + (isSet ? '#' : '[') + i + (isSet ? '' : ']') + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
-            + '<div class="b-val">' + valHtml(v) + '</div>');
-        });
-        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
-      } else {
-        var fields = o.fields || [];
-        var oh2 = C.objectHeaderCells;
-        used = oh2;
-        pushBlk(oh2, 'ohead', ' data-objhead="' + esc(oid) + '" '
-          + cellMeta('对象头 · ' + o.type + ' #' + oid, '类型 ' + o.type + '；字段 ' + (o.fields || []).length + ' 个', 'object-head', oh2),
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + cellsText(oh2) + '</span></div>'
-          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + '</span></div>');
-        fields.forEach(function (f, fi) {
-          var span = valSpan(f.value);
-          used += span;
-          var changed = sets.fields.has(oid + '.' + f.name);
-          var fAttrs = 'data-slot="field-' + esc(oid) + '-' + esc(f.name) + '" '
-            + cellMeta('字段 · ' + o.type + ' #' + oid + '.' + f.name, valTypeLabel(f.value) + ' = ' + shortVal(f.value), 'field', span);
-          pushBlk(span, 'slot' + (changed ? ' changed' : ''), fAttrs,
-            '<div class="b-top"><span class="sl" title="对象内字段格 ' + fi + '">格 ' + fi + '</span>'
-            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
-            + '<div class="b-name">' + esc(f.name) + '</div>'
-            + '<div class="b-val">' + valHtml(f.value) + '</div>');
-        });
-        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
-      }
-
-      totalUsed += used;
-      html += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + cols + '">'
-        + items.join('') + '</div>';
-    });
-    var rows = Math.max(1, Math.ceil(totalUsed / cols));
-    var cells = rows * cols;
-    var free = Math.max(0, cells - totalUsed);
-    html += free
-      ? '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(free, 'rz') + '</div>'
-      : '';
-    body.innerHTML = html;
-    if (stat) stat.textContent = list.length + ' 对象 · ' + totalUsed + '/' + cells + ' ' + unitLabel() + ' · ' + fmtBytes(totalUsed * cell());
-    return totalUsed;
-  }
-
-  function renderBindingsRegion(body, stat, data, region, regionIndex, sets) {
-    var entries = [];
-    if (Array.isArray(data)) {
-      data.forEach(function (it) { if (it && it.name != null) entries.push([String(it.name), it.value]); });
-    } else {
-      entries = Object.entries(data || {});
-    }
-    if (!entries.length) {
-      body.innerHTML = repeatFree(1, 'rz');
-      if (stat) stat.textContent = '0 项 · 0/' + cellsText(1);
-      return 0;
-    }
-    var label = esc((region.tag || '').toLowerCase());
-    var used = 0, html = '';
-    entries.forEach(function (entry) {
-      var key = entry[0], val = entry[1];
-      var span = valSpan(val);
-      used += span;
-      var changed = sets.statics.has(key);
-      var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
-      var inner = '<div class="b-top"><span class="sl">' + label + '</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + cellsText(span) + '</span></div>'
-        + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
-        + '<div class="b-val">' + valHtml(val) + '</div>';
-      var bAttrs = 'data-slot="binding-' + regionIndex + '-' + esc(key) + '" '
-        + cellMeta('绑定项 · ' + key, valTypeLabel(val) + ' = ' + shortVal(val), 'binding', span);
-      html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, bAttrs, inner);
-    });
-    // fill to a whole page-cell row so every visible cell is real and clickable
-    var bindingRows = Math.max(1, Math.ceil(used / Math.max(1, region.cols)));
-    html += repeatFree(bindingRows * Math.max(1, region.cols) - used, 'rz');
-    body.innerHTML = html;
-    if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' ' + unitLabel() + ' · ' + fmtBytes(used * cell());
-    return used;
-  }
-
-  function renderFreeZone(usedCells) {
-    var peak = Math.max(0, Number(state.peakCells) || 0);
-    var used = Math.max(0, Math.min(usedCells, peak));
-    var free = Math.max(0, peak - used);
-    var u = unitLabel();
-    // Free page cells themselves are rendered into the shared grid by render();
-    // this function only keeps the status chip / tooltip in sync.
-    var status = $('memStatus');
-    if (status) {
-      status.hidden = false;
-      status.textContent = '1 ' + u + ' = ' + fmtBytes(cell())
-        + ' · 峰值分配 ' + peak + ' ' + u + '（' + fmtBytes(peak * cell()) + '）'
-        + ' · 本步已用 ' + used + ' ' + u
-        + ' · 空闲 ' + free + ' ' + u;
-      var tip = '单个格子 = 1 ' + u + ' = ' + fmtBytes(cell());
-      if (cfg().pageBytes) tip += '（操作系统内存管理最小单位：内存页 ' + cfg().pageBytes + ' B）';
-      if (state.memory) {
-        tip += '\n运行时最大内存上限：' + fmtBytes(state.memory.maxBytes) + '（' + state.memory.source + '）';
-      }
-      tip += '\n灰色页格背景是统一内存底图：区域占用时把对应灰格染成区域颜色，未使用的格子保持灰色。点击任意格子可查看页序号、存放内容与格子大小。';
-      status.title = tip;
-    }
-    var fz = document.querySelector('#mem .freezone');
-    if (fz) {
-      fz.title = '空闲 ' + free + ' ' + u + ' / 峰值 ' + peak + ' ' + u
-        + (state.memory ? '（系统上限 ' + fmtBytes(state.memory.maxBytes) + ' · ' + state.memory.source + '）' : '');
-    }
-  }
-
-  // ---------------------------------------------------------------- cell inspector
-
   var suppressCellClick = false;
   function closeCellInspector() {
     var box = $('cellInspector');
@@ -1480,7 +1195,7 @@
     $('ciTitle').textContent = el.getAttribute('data-cell-title') || '内存格';
     $('ciContent').textContent = el.getAttribute('data-cell-content') || '（无内容）';
     var cellBytes = cell();
-    $('ciSize').textContent = cellsText(span) + ' = ' + fmtBytes(span * cellBytes)
+    $('ciSize').textContent = '模拟范围 ' + cellsText(span) + ' = ' + fmtBytes(span * cellBytes)
       + (span > 1 ? '（' + span + ' × ' + fmtBytes(cellBytes) + '）' : '');
     $('ciAddr').textContent = (el.getAttribute('data-cell-addr') || '地址未知')
       + ' · 页 ' + (el.getAttribute('data-cell-page') || '?')
@@ -1490,49 +1205,8 @@
     var seg = el.getAttribute('data-cell-segment') || '';
     $('ciNote').textContent = '内存段：' + segDisplayName(seg) + '。1 页 = ' + fmtBytes(cellBytes)
       + (c.pageBytes ? '（操作系统页 ' + c.pageBytes + ' B）' : '')
-      + '；已分配格直接由背景灰格染色表示，斜纹表示已换出（虚拟页仍在、物理页已回收），灰格表示空闲。';
+      + '。这是分页模拟，变量字节数请在字节视图查看。斜纹表示模拟换出，灰格表示空闲。';
     box.hidden = false;
-  }
-
-  // ---------------------------------------------------------------- real page-cell grid placement
-
-  function totalGridCols() {
-    return state.freeLayout ? (state.freeLayout.startCol + state.freeLayout.cols) : 1;
-  }
-
-  function layoutAtCol(col) {
-    var layouts = state.regionLayout || [];
-    for (var i = 0; i < layouts.length; i++) {
-      var L = layouts[i];
-      if (col >= L.startCol && col < L.startCol + L.cols) return L;
-    }
-    return state.freeLayout || null;
-  }
-
-  function freePageDesc(n) {
-    return {
-      cls: 'free rz', span: 1,
-      attrs: cellMeta('空闲内存页 · 第 ' + (n + 1) + ' 页', '未存储数据（空闲）', 'free-page', 1),
-      inner: '<span>空闲</span>', style: '', free: true
-    };
-  }
-
-  function pageCellHtml(desc, row, col, layout) {
-    var cols = totalGridCols();
-    var index = row * cols + col;
-    var cls = 'pagecell cellblk ' + (desc.cls || '');
-    var style = 'grid-row:' + (row + 2) + ';grid-column:' + (col + 1);
-    // Placement always wins over legacy span hints emitted by the renderers.
-    if (desc.style) style += ';' + String(desc.style).replace(/grid-row\s*:\s*[^;]*/g, '');
-    // Cells are direct board children, so carry their region colour explicitly.
-    if (layout && layout.color) style += ';' + regionStyle(layout.color);
-    var attrs = (desc.attrs || '')
-      + ' data-cell-index="' + index + '"'
-      + ' data-cell-page="' + (index + 1) + '"'
-      + ' data-cell-coord="第 ' + (row + 1) + ' 行 · 第 ' + (col + 1) + ' 列"'
-      + ' data-cell-region="' + esc((layout && layout.name) || '未分配') + '"';
-    return '<div class="' + cls + '" style="' + style + '" ' + attrs + '>'
-      + (desc.inner || '') + '</div>';
   }
 
   function segDisplayName(seg) {
@@ -1564,12 +1238,12 @@
     var resident = sim.pages.reduce(function (n, p) { return n + (p && p.resident ? 1 : 0); }, 0);
     var swapped = allocated - resident;
     status.hidden = false;
-    status.textContent = '虚拟页 ' + sim.pages.length + ' · 已分配 ' + allocated
+    status.textContent = '模拟页格 ' + sim.pages.length + ' · 已分配 ' + allocated
       + ' · 驻留 ' + resident + ' · 换出 ' + swapped
       + ' · 缺页 ' + sim.faults + ' · 复用 ' + sim.reuses + ' · 回收 ' + sim.freed;
-    status.title = '真实运行逻辑：\n'
+    status.title = '教学模拟，每个变量和元素独占示意格，不能据此测量进程用量。\n'
       + '· 单一虚拟地址空间：代码段 / 数据段在低地址，堆向高地址增长，栈从高地址向低地址增长。\n'
-      + '· 分配 / 释放：对象与栈帧按实际页数占用灰格；释放后的堆页进入空闲链表，后续分配优先复用。\n'
+      + '· 分配 / 释放：对象与栈帧按示意格数排列；释放后的堆页进入空闲链表，后续分配优先复用。\n'
       + '· 按需分页：首次访问触发缺页并驻留，连续 ' + SWAP_AFTER + ' 步未访问则换出（斜纹格），再次访问时换入。\n'
       + '· 引用与 GC：栈 / 全局 / 对象字段中的引用决定可达性，不可达对象被回收并灰化。\n'
       + '· 1 页 = ' + fmtBytes(cell()) + '（操作系统内存管理最小单位）；点击任意格查看地址与状态。';
@@ -1923,7 +1597,7 @@
     // A. a call happened: arguments flow into the new frame pushed below the caller
     if (next.frames.length > prev.frames.length) {
       var callee = next.frames[0];
-      var callerPrev = prev.frames[0];
+      var callerPrev = prev.frames[0] || {locals: []};
       (callee.locals || []).forEach(function (l) {
         var lv = l.value;
         var tRect = elSlot('local-0-' + l.name);

@@ -27,6 +27,25 @@ for (const name of Object.keys(previews)) {
   }
 }
 
+// The same alias and write must be visible in all four reference examples.
+for (const file of ['trace.json','trace-py-reference.json','trace-c-reference.json','trace-js-reference.json']) {
+  const {steps}=load(file);
+  const events=steps.flatMap(s=>s.events);
+  for(const type of ['call','return','new','field']) assert(events.some(e=>e.type===type),file+' missing '+type);
+  const change=events.find(e=>e.type==='field' && e.field==='age' && e.from==='20' && e.to==='21');
+  assert(change,file+' missing birthday write');
+  assert(steps.some(s=>s.frames.some(f=>['user','alias'].every(name=>
+    f.locals.some(l=>l.name===name && l.value.kind==='ref' && l.value.id===change.id)
+  ))),file+' missing shared identity');
+}
+
+for (const pageBytes of [4096,16384]) {
+  const elements=Array.from({length:100},(_,i)=>({kind:'primitive',type:'int',value:String(i)}));
+  const {states:[s]}=Memory.create({meta:{config:{pageBytes,cellBytes:pageBytes}},
+    steps:[{heap:[{kind:'array',id:'a',type:'int[]',elements}]}]});
+  assert.equal(s.parts.filter(p=>p.index!=null).reduce((n,p)=>n+p.size,0),400);
+}
+
 const java=Memory.create(load('trace.json')).states;
 const change=java.find(s=>s.parts.some(p=>p.hot&&p.label==='age'&&p.value?.value==='21'));
 const age=change.parts.find(p=>p.hot&&p.label==='age');

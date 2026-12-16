@@ -7,7 +7,7 @@ const esc=escapeHTML;
 const btn=(id,action,label,extra='')=>`<button class="icon ${extra}" id="${id}" title="${label}" aria-label="${label}">${icon(action,19)}</button>`;
 const langName={python:'Python',java:'Java',javascript:'JavaScript',c:'C'};
 const state={trace:null,model:null,index:0,mode:'names',selected:null,offset:0,rate:1,timer:null,
-  running:false,link:null,examples:[],language:'python',file:'',dirty:false};
+  revision:0,running:false,link:null,examples:[],language:'python',file:'',dirty:false};
 $('app').innerHTML=`
 <header class="bar">
   <div class="row crumb">${brand}<i class="divider"></i><a href="${homeURL}#examples">${ide?'在线编程':'示例库'}</a><span>/</span>
@@ -268,7 +268,7 @@ function drawGrid(s){
   colors.data=model.meta.language==='python'?'全局区':model.meta.language==='javascript'?'全局环境':'静态区';
   const kinds=['stack','heap','data','free'].filter(k=>k!=='data'||counts[k]);
   $('stats').innerHTML=kinds.map(k=>`<span><i class="${k}"></i>${colors[k]} <small>${counts[k]} B</small></span>`).join('');
-  $('used').innerHTML='<div class="meter">'+kinds.map(k=>`<i class="${k}" style="width:${counts[k]*100/cap}%"></i>`).join('')+'</div>已分配 <b>'+s.used+' / '+cap+' B</b>';
+  $('used').innerHTML='<div class="meter">'+kinds.map(k=>`<i class="${k}" style="width:${counts[k]*100/cap}%"></i>`).join('')+'</div>模拟用量 <b>'+s.used+' / '+cap+' B</b>';
   $('hint').textContent=state.mode==='bytes'?(model.meta.config?.endianness==='big'?'大端序':'小端序')+' · 实心橙色为变化字节 · ·· 未模拟':'每行 '+columns+' B · 按地址递增';
 }
 
@@ -615,7 +615,7 @@ function render(){
   const transfer=p?.target!=null?s.objects.get(p.target):null;
   $('note').textContent=state.selected?
     [p.block.name,p.value?.type,transfer?'指向 '+hex(transfer.start):''].filter(Boolean).join(' · '):
-    [s.step.method,delta?'分配量 '+(delta>0?'+':'')+delta+' B':'分配量不变',p?.block.reused?'复用已释放空间':''].filter(Boolean).join(' · ');
+    [s.step.method,delta?'模拟用量 '+(delta>0?'+':'')+delta+' B':'模拟用量不变',p?.block.reused?'复用已释放空间':''].filter(Boolean).join(' · ');
   $('range').innerHTML=p?`<b>${range(p.start,p.size)}</b>${colors[p.block.kind]} · 连续 ${p.size} 格`:'';
   if(!$('details').hidden)showDetails(s,p);
 }
@@ -680,9 +680,13 @@ $('file').onchange=async e=>{
   const file=e.target.files[0];
   if(!file)return;
   try{
+    const revision=state.revision;
     const trace=JSON.parse(await file.text());
+    if(revision!==state.revision||state.running)return;
     if(ide){
       if(!['java','python'].includes(trace.meta.language))throw Error('请从只读回放页打开这种语言的追踪文件。');
+      state.revision++;
+      state.example='';
       setLanguage(trace.meta.language);
       $('example').value='';
       $('filename').textContent=file.name;
@@ -730,6 +734,7 @@ function setLanguage(lang){
     .map(x=>`<option value="${esc(x.id)}">${esc(x.name.split('·').pop().trim())}</option>`).join('');
 }
 function setSource(source){
+  state.revision++;
   clearTrace('运行代码后，可以在这里查看连续的内存分配。');
   code.value=source;
   state.dirty=false;
@@ -745,10 +750,11 @@ async function recordedExample(ex){
     'java-traverse':'trace-TraverseDemo.json','java-recursion':'trace-RecursionDemo.json',
     'java-size':'trace-SizeDemo.json'
   };
+  const revision=state.revision;
   const file=files[ex.id]||'trace-'+ex.id+'.json';
   try{
     const trace=await request('/out/'+file);
-    if(state.running || state.example!==ex.id || state.trace || state.dirty ||
+    if(revision!==state.revision || state.running || state.example!==ex.id || state.trace || state.dirty ||
        trace.meta.source.replace(/\r\n/g,'\n')!==code.value)return;
     // Start at a meaningful write for the preview. New runs always start at the beginning.
     const index=trace.steps.findIndex(s=>s.events?.some(ev=>
@@ -786,6 +792,7 @@ async function run(){
   if(state.running||$('run').disabled)return;
   if(!code.value.trim())return message('请输入代码。',true);
   const source=code.value;
+  const revision=++state.revision;
   const requestedExample=state.example;
   state.example=null;
   busy(true);
@@ -794,20 +801,30 @@ async function run(){
   try{
     const result=await request('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({language:state.language,source})});
+    if(revision!==state.revision)return;
     const {trace}=await request('/api/traces/'+result.id);
+    if(revision!==state.revision)return;
     if(trace.meta.source.replace(/\r\n/g,'\n')!==source)throw Error('返回的源码与本次运行不一致');
     loadTrace(trace,0,result.shareUrl);
+    $('share').title=result.expiresAt?'链接有效至 '+new Date(result.expiresAt).toLocaleString():'复制分享链接';
     state.example=$('example').value;
     state.dirty=!state.example;
     if(!state.example)$('filename').textContent=state.language==='java'?trace.meta.mainClass+'.java':'main.py';
-    message(['运行成功 · '+numSteps()+' 步 · '+(result.durationMs/1000).toFixed(2)+' s'+
-      (result.truncated?' · 追踪已截断':''),result.stdout,result.stderr].filter(Boolean).join('\n'));
+    const outcome=result.truncationReason==='timeout'
+      ? '追踪超时（限制 '+trace.meta.timeoutSeconds+' 秒），已截断'
+      : result.truncated?'追踪已截断':'运行成功';
+    message([outcome+' · '+numSteps()+' 步 · '+(result.durationMs/1000).toFixed(2)+' s',
+      result.stdout,result.stderr].filter(Boolean).join('\n'));
     if(numSteps()>1)play();
   }catch(err){
+    if(revision!==state.revision)return;
     clearTrace('本次运行没有生成可回放的记录，请检查控制台。');
     message(err.message,true);
     markLine(Number(err.message.match(/(?:main\.py:|第\s*|line\s+)(\d+)/)?.[1]||0));
-  }finally{state.example=requestedExample;busy(false)}
+  }finally{
+    if(revision===state.revision)state.example=requestedExample;
+    busy(false);
+  }
 }
 async function editor(){
   $('run').disabled=true;
@@ -827,6 +844,7 @@ async function editor(){
   };
   code.readOnly=true;
   code.oninput=()=>{
+    state.revision++;
     if(!state.dirty||state.trace)clearTrace('代码已修改，请重新运行。');
     state.dirty=true;
     state.example='';

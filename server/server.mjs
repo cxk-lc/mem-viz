@@ -6,7 +6,7 @@
 import { preview } from '../viewer/template.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -131,16 +131,44 @@ async function loadExamples() {
   return out;
 }
 
+// Only records issued with an explicit expiry participate in cleanup. Legacy
+// shares and installations opting out keep their original lifetime.
+const shareDays = Number(process.env.MEMVIZ_SHARE_TTL_DAYS ?? 30);
+if (!Number.isFinite(shareDays) || shareDays < 0 || shareDays > 36500) {
+  throw new Error('MEMVIZ_SHARE_TTL_DAYS 应在 0 到 36500 天之间');
+}
+
+function expired(entry, now) {
+  return typeof entry.expiresAt === 'string' && Date.parse(entry.expiresAt) <= now;
+}
+
+async function readShare(id) {
+  const entry = JSON.parse(await readFile(path.join(TRACES, id + '.json'), 'utf8'));
+  return expired(entry, Date.now()) ? null : entry;
+}
+
+export async function cleanupShares(dir, now = Date.now()) {
+  for (const item of await readdir(dir, {withFileTypes:true})) {
+    if (!item.isFile() || !/^[a-f0-9]{12}\.json$/.test(item.name)) continue;
+    const file = path.join(dir, item.name);
+    try {
+      const entry = JSON.parse(await readFile(file, 'utf8'));
+      if (entry.id + '.json' === item.name && expired(entry, now)) await rm(file);
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.warn('[share cleanup]', item.name, err.message);
+    }
+  }
+}
+
 async function renderSharePage(id) {
   if (!/^[a-f0-9]{12}$/.test(id)) return null;
-  let raw;
   try {
-    raw = await readFile(path.join(TRACES, id + '.json'), 'utf8');
-  } catch {
-    return null;
+    const entry = await readShare(id);
+    return entry ? preview(entry.trace) : null;
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
   }
-  const entry = JSON.parse(raw);
-  return preview(entry.trace);
 }
 
 async function handleRun(req, res) {
@@ -195,6 +223,7 @@ async function handleRun(req, res) {
       sendJson(res, 422, {
         ok: false,
         error: result.error || '运行失败',
+        exitCode: result.exitCode,
         stdout: result.stdout || '',
         stderr: result.stderr || result.error || '',
         durationMs: result.durationMs || 0,
@@ -203,17 +232,21 @@ async function handleRun(req, res) {
     }
     await mkdir(TRACES, { recursive: true });
     const id = crypto.randomBytes(6).toString('hex');
+    const now = Date.now();
+    const expiresAt = shareDays ? new Date(now + shareDays * 86400000).toISOString() : null;
     const entry = {
-      id, language, createdAt: new Date().toISOString(),
+      id, language, createdAt: new Date(now).toISOString(), expiresAt,
       trace: result.trace, stdout: result.stdout || '', stderr: result.stderr || '',
     };
     await writeFile(path.join(TRACES, id + '.json'), JSON.stringify(entry), 'utf8');
     sendJson(res, 200, {
       ok: true,
       id,
-      shareUrl: '/s/' + id,
+      shareUrl: '/s/' + id, expiresAt,
       language,
       steps: result.trace.meta.stepCount,
+      exitCode: result.trace.meta.exitCode,
+      truncationReason: result.trace.meta.truncationReason,
       truncated: !!result.trace.meta.truncated,
       stdout: result.stdout || '',
       stderr: result.stderr || '',
@@ -248,8 +281,10 @@ export function createServer() {
         const id = p.split('/').pop();
         if (!/^[a-f0-9]{12}$/.test(id)) return sendJson(res, 400, { ok: false, error: 'bad id' });
         try {
-          const entry = JSON.parse(await readFile(path.join(TRACES, id + '.json'), 'utf8'));
-          sendJson(res, 200, { ok: true, id, language: entry.language, createdAt: entry.createdAt, trace: entry.trace });
+          const entry = await readShare(id);
+          if (!entry) return sendJson(res, 404, { ok: false, error: 'trace expired' });
+          sendJson(res, 200, { ok: true, id, language: entry.language, createdAt: entry.createdAt,
+            expiresAt: entry.expiresAt || null, trace: entry.trace });
         } catch {
           sendJson(res, 404, { ok: false, error: 'trace not found' });
         }
@@ -323,6 +358,9 @@ async function main() {
   await mkdir(TRACES, { recursive: true });
   await mkdir(WORK, { recursive: true });
   await cleanupWork();
+  const sweep = () => cleanupShares(TRACES).catch(err => console.warn('[share cleanup]', err.message));
+  await sweep();
+  setInterval(sweep, 3600000).unref();
   const host = sandboxMode()==='local' ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 8787);
   const server = createServer();
@@ -335,6 +373,6 @@ async function main() {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main();
 }

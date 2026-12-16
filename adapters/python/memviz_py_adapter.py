@@ -30,6 +30,7 @@ import signal
 import sys
 import time
 import types
+import weakref
 from datetime import datetime, timezone
 
 
@@ -76,8 +77,12 @@ def detect_runtime_memory():
             return {"maxBytes": int(pages) * int(size), "source": "系统物理内存"}
     except Exception:
         pass
+    if sys.platform == "win32":
+        import ctypes
+        kb = ctypes.c_ulonglong()
+        if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)) and kb.value:
+            return {"maxBytes": kb.value * 1024, "source": "系统已安装物理内存"}
     return None
-
 
 
 class StopTrace(Exception):
@@ -89,7 +94,7 @@ class StopTrace(Exception):
 
 
 class Model:
-    """Size model for CPython on a 64-bit platform (1 cell = 1 OS memory page)."""
+    """64-bit teaching sizes. The optional paging view uses the host page size."""
 
     def __init__(self) -> None:
         page = detect_page_size()
@@ -108,7 +113,7 @@ class Model:
             "typeBytes": {"int": 8, "float": 8, "bool": 8},
             "runtime": "CPython " + platform.python_version(),
             "note": (
-                "teaching approximation: 1 cell = 8B (64-bit word); 64-bit reference = 8B; "
+                "teaching approximation: byte view uses 1B cells; page view uses simulated pages; 64-bit reference = 8B; "
                 "PyObject header = 16B; list/tuple header simplified to 32B; 16B alignment; "
                 "int/float are modelled as one 8B value slot (CPython ints are really objects)"
             ),
@@ -128,8 +133,12 @@ class PythonTracer:
         self.steps: list[dict] = []
         self.truncated = False
         self.truncation_reason: str | None = None
-        self.id_map: dict[int, str] = {}
-        self.keep: list[object] = []          # keep objects alive so id() is never reused
+        self.next_oid = 1
+        self.weak_ids: dict[int, tuple[weakref.ref, str]] = {}
+        # Lists and dicts cannot be weakly referenced. Keep only integer
+        # identities across adjacent snapshots, never the containers themselves.
+        self.previous_ids: dict[int, str] = {}
+        self.current_ids: dict[int, str] = {}
         self.model = Model()
         self._prev_frame_ids: list[int] = []
 
@@ -137,19 +146,35 @@ class PythonTracer:
 
     def _oid(self, obj: object) -> str:
         key = id(obj)
-        oid = self.id_map.get(key)
+        entry = self.weak_ids.get(key)
+        if entry is not None and entry[0]() is obj:
+            return entry[1]
+        if key in self.current_ids:
+            return self.current_ids[key]
+        oid = self.previous_ids.get(key)
         if oid is None:
-            oid = str(len(self.id_map) + 1)
-            self.id_map[key] = oid
-            self.keep.append(obj)
+            oid = str(self.next_oid)
+            self.next_oid += 1
+        try:
+            self.weak_ids[key] = (weakref.ref(obj), oid)
+        except TypeError:
+            self.current_ids[key] = oid
         return oid
+
+    def _key_label(self, key: object) -> str:
+        # Reserve brackets for typed keys, escaping collisions in string keys.
+        if type(key) is str:
+            return '\\' + key if key.startswith(('[', '\\')) else key
+        if key is None or type(key) in (int, float, bool, bytes):
+            return f'[{type(key).__name__}:{key!r}]'
+        return f'[{type(key).__name__}#{self._oid(key)}]'
 
     def _primitive(self, v: object) -> dict | None:
         if isinstance(v, bool):
             return {"kind": "primitive", "type": "bool", "value": "True" if v else "False"}
-        if isinstance(v, int):
+        if type(v) is int:
             return {"kind": "primitive", "type": "int", "value": str(v)}
-        if isinstance(v, float):
+        if type(v) is float:
             return {"kind": "primitive", "type": "float", "value": repr(v)}
         return None
 
@@ -238,7 +263,7 @@ class PythonTracer:
                        "length": len(v), "elements": []}
                 heap[oid] = rec
                 # sets are unordered: sort by a stable key so step-to-step diffs stay readable
-                ordered = sorted(v, key=lambda x: (type(x).__name__, repr(x)))
+                ordered = sorted(v, key=lambda x: (type(x).__name__, self._key_label(x)))
                 rec["elements"] = [self._encode(e, heap) for e in ordered[:100]]
             return {"kind": "ref", "type": type(v).__name__, "id": oid}
 
@@ -250,7 +275,7 @@ class PythonTracer:
                 rec = {"id": oid, "type": "dict", "kind": "object", "fields": []}
                 heap[oid] = rec
                 for k, val in list(v.items())[:40]:
-                    rec["fields"].append({"name": str(k), "value": self._encode(val, heap)})
+                    rec["fields"].append({"name": self._key_label(k), "value": self._encode(val, heap)})
             return {"kind": "ref", "type": "dict", "id": oid}
 
         # closures: a function object with __closure__ cells becomes a heap object whose
@@ -289,9 +314,7 @@ class PythonTracer:
             return {"kind": "ref", "type": type(v).__name__, "id": oid}
 
         # fallback: keep the program runnable / trace readable
-        text = repr(v)
-        if len(text) > 40:
-            text = text[:37] + "..."
+        text = '<' + type(v).__name__ + '>'
         return {"kind": "primitive", "type": type(v).__name__, "value": text}
 
     # ------------------------------------------------------------ snapshots
@@ -319,6 +342,8 @@ class PythonTracer:
         return out
 
     def _snapshot(self, frame) -> tuple[list[dict], list[dict], dict, list[int]]:
+        self.weak_ids = {k: v for k, v in self.weak_ids.items() if v[0]() is not None}
+        self.current_ids = {}
         heap: dict[str, dict] = {}
         frames = []
         frame_ids = []
@@ -476,8 +501,9 @@ class PythonTracer:
                                         f'{o["type"]} #{o["id"]} 移除元素 [{i}]（原 {self._val_text(old_els[i])}）',
                                         id=o["id"], field=str(i), **{"from": self._val_text(old_els[i])}))
 
+        live_ids = {x["id"] for x in cur["heap"]}
         for oid, o in prev_heap.items():
-            if oid not in {x["id"] for x in cur["heap"]}:
+            if oid not in live_ids:
                 evs.append(self._ev("gc", f'对象 {o["type"]} #{oid} 不再可达（可被回收）', id=oid))
 
         old_statics = prev.get("statics", {})
@@ -494,10 +520,6 @@ class PythonTracer:
     # ------------------------------------------------------------ tracing
 
     def _record(self, frame, from_return: bool = False) -> None:
-        if len(self.steps) >= self.max_steps:
-            self.truncated = True
-            self.truncation_reason = "max-steps"
-            raise StopTrace("max-steps")
         frames, heap, statics, frame_ids = self._snapshot(frame)
         if not frames:
             return
@@ -514,6 +536,10 @@ class PythonTracer:
                     and prev["heap"] == heap and prev["statics"] == statics):
                 self._prev_frame_ids = frame_ids
                 return
+        if len(self.steps) >= self.max_steps:
+            self.truncated = True
+            self.truncation_reason = "max-steps"
+            raise StopTrace("max-steps")
         cur = {
             "line": frame.f_lineno,
             "cls": self.module_name,
@@ -525,6 +551,9 @@ class PythonTracer:
         cur["index"] = len(self.steps)
         cur["events"] = self._diff(prev, cur, self._prev_frame_ids, frame_ids)
         self._prev_frame_ids = frame_ids
+        # Discarded return snapshots can temporarily hide a constructor
+        # result. Advance the ID window only when the snapshot is published.
+        self.previous_ids = self.current_ids
         self.steps.append(cur)
         if self.verbose:
             print(f'#{cur["index"]:>3} L{cur["line"]} {cur["method"]}'
@@ -546,6 +575,9 @@ class PythonTracer:
             if event == "line":
                 self._record(frame)
             elif event == "return":
+                # A line event precedes execution. Capture a final write while the
+                # frame still exists, including at module exit. _record deduplicates.
+                self._record(frame)
                 parent = frame.f_back
                 if (parent is not None and frame.f_code.co_name != "<module>"
                         and os.path.abspath(parent.f_code.co_filename) == self.filename
@@ -628,6 +660,8 @@ class PythonTracer:
             ],
             "memory": detect_runtime_memory(),
         }
+        if self.truncation_reason == 'timeout':
+            meta['timeoutSeconds'] = self.timeout
         return {"meta": meta, "steps": self.steps}
 
 

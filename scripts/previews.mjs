@@ -20,7 +20,7 @@ export const previews = {
   'trace-js-reference.json': 'preview-js-reference.html',
 };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const out = new URL('../out/',import.meta.url);
   for (const [source,target] of Object.entries(previews)) {
     const trace = JSON.parse(fs.readFileSync(new URL(source,out),'utf8'));

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { previews } from './previews.mjs';
 import './test-memory.mjs';
 import vm from 'node:vm';
+import assert from 'node:assert/strict';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'out');
@@ -15,15 +16,15 @@ const expected = {
   'trace-SizeDemo-nooops.json': { steps: 14, source: 'SizeDemo', compressedOops: false, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-RecursionDemo.json': { steps: 15, source: 'RecursionDemo' },
   'trace-TraverseDemo.json': { steps: 16, source: 'TraverseDemo' },
-  'trace-py-traverse.json': { steps: 19, source: 'traverse_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-py-recursion.json': { steps: 19, source: 'recursion_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-py-reference.json': { steps: 16, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-py-closure.json': { steps: 26, source: 'closure_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-py-class.json': { steps: 21, source: 'class_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
-  'trace-c-traverse.json': { stepsMin: 15, stepsMax: 30, source: 'traverse_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
-  'trace-c-reference.json': { stepsMin: 8, stepsMax: 20, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
-  'trace-js-traverse.json': { stepsMin: 16, stepsMax: 34, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
-  'trace-js-reference.json': { stepsMin: 9, stepsMax: 22, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
+  'trace-py-traverse.json': { steps: 19, source: 'traverse_demo.py', language: 'python', adapter: 'python-settrace', objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-recursion.json': { steps: 19, source: 'recursion_demo.py', language: 'python', adapter: 'python-settrace', objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-reference.json': { steps: 18, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-closure.json': { steps: 26, source: 'closure_demo.py', language: 'python', adapter: 'python-settrace', objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-class.json': { steps: 24, source: 'class_demo.py', language: 'python', adapter: 'python-settrace', objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-c-traverse.json': { stepsMin: 15, stepsMax: 30, source: 'traverse_demo.c', language: 'c', adapter: 'c-lldb', objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-c-reference.json': { stepsMin: 8, stepsMax: 20, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
+  'trace-js-traverse.json': { stepsMin: 16, stepsMax: 34, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
+  'trace-js-reference.json': { stepsMin: 9, stepsMax: 22, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
 };
 
 function fail(msg) {
@@ -86,7 +87,7 @@ for (const [file, exp] of Object.entries(expected)) {
   const m = html.match(/<script id="trace-data"[^>]*>([\s\S]*?)<\/script>/);
   if (!m) fail(`${previews[file]}: embedded trace-data script missing`);
   const embedded = JSON.parse(m[1]);
-  if (embedded.steps.length !== trace.steps.length) fail(`${previews[file]}: embedded steps=${embedded.steps.length}`);
+  assert.deepEqual(embedded,trace,previews[file]+' differs from trace');
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
   try {
     for (const script of scripts) new vm.Script(script);
