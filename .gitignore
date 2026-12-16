@@ -1,0 +1,14 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# build / runtime output
+out/tracer-classes/
+*.class
+*.log
+node_modules/
+
+# temporary verification screenshots
+out/shot-*.png

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trace-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Regenerate all examples (trace + preview)
+        run: |
+          ./scripts/run.sh ReferenceDemo
+          ./scripts/run.sh ArrayDemo
+          ./scripts/run.sh SizeDemo
+          ./scripts/run.sh RecursionDemo
+          ./scripts/run.sh TraverseDemo
+          JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
+
+      - name: Verify traces, previews and viewer script
+        run: node scripts/verify.mjs

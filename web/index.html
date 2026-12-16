@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>java-mem-viz · Java 内存可视化</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #141a24; --panel2: #1a2230; --line: #273042;
+    --text: #e7ebf3; --muted: #8a94a7; --accent: #5b9dff; --teal: #35b8a6; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+  }
+  a { color: #8fb8ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+  header { padding: 44px 0 20px; }
+  .kicker { color: var(--accent); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { font-size: 36px; margin: 8px 0 10px; letter-spacing: -.01em; }
+  .lead { color: #b9c4d6; font-size: 17px; max-width: 760px; margin: 0; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .btn {
+    display: inline-block; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); font-size: 14px;
+  }
+  .btn.primary { background: rgba(91,157,255,.16); border-color: rgba(91,157,255,.5); color: #cfe2ff; }
+  .btn:hover { border-color: var(--accent); text-decoration: none; }
+  .shot { margin: 26px 0 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0d1118; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .cap { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  h2 { font-size: 21px; margin: 38px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+  .card {
+    display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; color: var(--text);
+  }
+  .card:hover { border-color: var(--accent); text-decoration: none; }
+  .card .t { font-weight: 600; font-size: 15px; }
+  .card .d { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .card .tag { display: inline-block; font-size: 11px; color: var(--accent); margin-bottom: 6px; }
+  pre {
+    background: #0e131c; border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 15px; overflow: auto; font-size: 12.5px; line-height: 1.55;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #bcd4ff; }
+  p code, li code { background: rgba(91,157,255,.1); padding: 1px 5px; border-radius: 4px; }
+  ul { padding-left: 20px; color: #c3cddd; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  footer { margin: 42px 0 30px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Java runtime memory visualizer</div>
+    <h1>java-mem-viz · Java 内存可视化</h1>
+    <p class="lead">
+      用真实执行追踪（JDI）把每一步的栈帧、堆对象、引用与静态区画成可交互的 <strong>64 格内存板</strong>：
+      看栈帧如何压栈 / 弹栈、变量和数组元素怎样“装进”各自的分配块、值如何沿格子移动、对象何时不可达。
+      面向计算机系统课学生与 Java 初学教学。
+    </p>
+    <div class="links">
+      <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
+      <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
+      <a class="btn" href="https://github.com/sumrainli/java-mem-viz">GitHub 源码</a>
+    </div>
+  </header>
+
+  <div class="shot">
+    <img src="screenshot.svg" alt="java-mem-viz 内存板截图：左侧栈帧容器、中间堆对象与数组容器、右侧静态区">
+  </div>
+  <div class="cap">TraverseDemo 第 10 步：栈帧框内是它的变量；数组框内是数组头和连续的元素格；蓝 / 青绿 / 紫三色区分 STACK / HEAP / META。</div>
+
+  <h2>在线示例（无需安装）</h2>
+  <div class="grid">
+    <a class="card" href="preview-traverse.html">
+      <div class="tag">数组遍历</div>
+      <div class="t">TraverseDemo</div>
+      <div class="d">int[]{12,7,30,18} 求最大值与和：游标 i 在元素格间移动，读取的值飞入 sum / max 槽。</div>
+    </a>
+    <a class="card" href="preview-recursion.html">
+      <div class="tag">递归</div>
+      <div class="t">RecursionDemo</div>
+      <div class="d">fact(4) 逐层压栈到 5 帧，返回时逐帧弹栈、回收帧容器残影上移淡出。</div>
+    </a>
+    <a class="card" href="preview-array.html">
+      <div class="tag">对象与数组</div>
+      <div class="t">ArrayDemo</div>
+      <div class="d">new int[3] 入堆、逐格写入、作为参数传入方法，看引用和数组元素怎么走。</div>
+    </a>
+    <a class="card" href="preview.html">
+      <div class="tag">引用与字段</div>
+      <div class="t">ReferenceDemo</div>
+      <div class="d">别名引用 user / alias、修改字段、static 计数、置 null 后旧字符串不可达。</div>
+    </a>
+    <a class="card" href="preview-size.html">
+      <div class="tag">真实占用 · 压缩指针开</div>
+      <div class="t">SizeDemo（默认 JVM）</div>
+      <div class="d">long / double 跨 2 格、对象头 12B / 3 格、数组头 16B / 4 格，按 JVM 实测配置推导。</div>
+    </a>
+    <a class="card" href="preview-size-nooops.html">
+      <div class="tag">真实占用 · 压缩指针关</div>
+      <div class="t">SizeDemo（-XX:-UseCompressedOops）</div>
+      <div class="d">引用变 8B / 2 格，对象头 16B / 4 格，数组头 20B / 5 格，堆扩为 5 列并出现对齐填充格。</div>
+    </a>
+  </div>
+
+  <h2>怎么看</h2>
+  <ul>
+    <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
+    <li><strong>彩色容器 = 分配单位</strong>：每个栈帧是一个蓝框，包住帧头与它的变量；每个对象 / 数组 / 字符串是一个带色框，数组元素格就在数组框内。</li>
+    <li><strong>块大小按目标 JVM 配置计算</strong>：1 格 = 4B，尺寸由 <code>java -XX:+PrintFlagsFinal</code> 的压缩指针 / 对象对齐设置推导。</li>
+    <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
+  </ul>
+
+  <h2>本地运行</h2>
+  <div class="two">
+    <div>
+      <p>依赖：JDK 17+（CI 使用 21，开发用 25）、Node 18+（仅生成内嵌预览）。</p>
+<pre><code>git clone https://github.com/sumrainli/java-mem-viz.git
+cd java-mem-viz
+./scripts/run.sh                    # ReferenceDemo
+./scripts/run.sh RecursionDemo      # → out/preview-recursion.html
+JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
+node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
+    </div>
+    <div>
+      <p>管线很简单，三块各自独立：</p>
+      <ul>
+        <li><code>tracer/</code>：纯 JDK 的 JDI 追踪器，编译 → JDWP 启动 → 单步快照 → trace JSON</li>
+        <li><code>viewer/</code>：单文件查看器（内存板 + 动画 + 时间轴），可内嵌 trace 导出</li>
+        <li><code>samples/</code>：教学示例源码</li>
+      </ul>
+      <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/java-mem-viz#readme">README</a>。</p>
+    </div>
+  </div>
+
+  <h2>路线</h2>
+  <ul>
+    <li><strong>已完成</strong>：JDI 真实追踪、统一 trace JSON、内存板查看器（容器嵌套 / 真实配置跨格 / 压栈弹栈与移动动画 / 数组游标）、6 份示例与对照。</li>
+    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行 Java、Docker 沙箱、编译错误回显、分享 trace 链接。</li>
+    <li><strong>之后</strong>：更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
+  </ul>
+
+  <footer>
+    MIT License · <a href="https://github.com/sumrainli/java-mem-viz">sumrainli/java-mem-viz</a> ·
+    教学近似模型：块大小由真实 JVM 配置推导，但 <code>#id</code> 是 JDI uniqueID，不是真实内存地址。
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,69 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const out = path.join(root, 'out');
+
+const expected = {
+  'trace.json': { steps: 16, source: 'ReferenceDemo' },
+  'trace-ArrayDemo.json': { steps: 17, source: 'ArrayDemo' },
+  'trace-SizeDemo.json': { steps: 14, source: 'SizeDemo', compressedOops: true, objectHeaderBytes: 12, referenceBytes: 4 },
+  'trace-SizeDemo-nooops.json': { steps: 14, source: 'SizeDemo', compressedOops: false, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-RecursionDemo.json': { steps: 15, source: 'RecursionDemo' },
+  'trace-TraverseDemo.json': { steps: 16, source: 'TraverseDemo' },
+};
+
+const previews = {
+  'trace.json': 'preview.html',
+  'trace-ArrayDemo.json': 'preview-array.html',
+  'trace-SizeDemo.json': 'preview-size.html',
+  'trace-SizeDemo-nooops.json': 'preview-size-nooops.html',
+  'trace-RecursionDemo.json': 'preview-recursion.html',
+  'trace-TraverseDemo.json': 'preview-traverse.html',
+};
+
+function fail(msg) {
+  console.error('FAIL:', msg);
+  process.exit(1);
+}
+
+for (const [file, exp] of Object.entries(expected)) {
+  const trace = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
+  if (trace.meta.stepCount !== exp.steps || trace.steps.length !== exp.steps) {
+    fail(`${file}: expected ${exp.steps} steps, got meta=${trace.meta.stepCount} steps=${trace.steps.length}`);
+  }
+  if (trace.meta.mainClass !== exp.source) fail(`${file}: mainClass=${trace.meta.mainClass}`);
+  if (trace.meta.truncated) fail(`${file}: unexpectedly truncated`);
+  const cfg = trace.meta.config;
+  if (exp.compressedOops !== undefined && cfg.compressedOops !== exp.compressedOops) {
+    fail(`${file}: compressedOops=${cfg.compressedOops}`);
+  }
+  if (exp.objectHeaderBytes !== undefined && cfg.objectHeaderBytes !== exp.objectHeaderBytes) {
+    fail(`${file}: objectHeaderBytes=${cfg.objectHeaderBytes}`);
+  }
+  if (exp.referenceBytes !== undefined && cfg.referenceBytes !== exp.referenceBytes) {
+    fail(`${file}: referenceBytes=${cfg.referenceBytes}`);
+  }
+
+  const previewPath = path.join(out, previews[file]);
+  const html = fs.readFileSync(previewPath, 'utf8');
+  if (html.includes('>/*__TRACE_DATA__*/<')) fail(`${previews[file]}: trace placeholder not replaced`);
+  const m = html.match(/<script id="trace-data"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) fail(`${previews[file]}: embedded trace-data script missing`);
+  const embedded = JSON.parse(m[1]);
+  if (embedded.steps.length !== exp.steps) fail(`${previews[file]}: embedded steps=${embedded.steps.length}`);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
+  try {
+    new vm.Script(scripts[scripts.length - 1]);
+  } catch (e) {
+    fail(`${previews[file]}: inline script syntax error: ${e.message}`);
+  }
+}
+
+// Sanity-check the viewer template itself too (before trace embedding).
+const template = fs.readFileSync(path.join(root, 'viewer', 'index.html'), 'utf8');
+const inline = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
+new vm.Script(inline[inline.length - 1]);
+
+console.log(`OK: ${Object.keys(expected).length} traces and ${Object.keys(previews).length} previews verified`);

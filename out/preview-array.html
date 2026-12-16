@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemViz · Java 内存可视化</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #151a23; --panel2: #1b2230; --line: #273042;
+    --text: #e7ebf3; --muted: #8a94a7; --accent: #5b9dff; --teal: #35b8a6;
+    --amber: #f2b84b; --green: #45c97c; --red: #ec6a5e; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #bcd4ff; }
+
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
+  }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+  .tag {
+    font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 8px;
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px;
+  }
+  .meta { font-size: 12px; color: var(--muted); }
+  .controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; line-height: 1.2;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .35; cursor: default; }
+  button.on { border-color: rgba(91,157,255,.6); color: #bcd4ff; }
+  #play { min-width: 56px; }
+  input[type="range"] { width: 170px; accent-color: var(--accent); }
+  .step-label { font-size: 12px; color: var(--muted); min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  main { flex: 1; display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+  .code {
+    overflow: auto; background: #080b11; border-right: 1px solid var(--line);
+    padding: 12px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; line-height: 1.7;
+  }
+  .ln { display: flex; padding: 0 12px 0 8px; white-space: pre; color: #c3cddd; }
+  .ln .no { flex: none; width: 30px; margin-right: 10px; text-align: right; color: #4a5568; }
+  .ln.active { background: rgba(91,157,255,.14); box-shadow: inset 2px 0 0 var(--accent); color: #eef3ff; }
+  .ln.active .no { color: var(--accent); }
+
+  /* ---------- vertical 64-cell board: STACK 3 cols | HEAP 4 cols | META 1 col ---------- */
+  .mem-wrap { overflow: auto; padding: 12px 16px 20px; }
+  .board {
+    --ch: 72px; --cg: 6px;
+    position: relative; display: grid; grid-template-columns: 3fr 4fr 1fr;
+    column-gap: 8px; align-items: start; min-width: 1040px;
+  }
+  .zone { min-width: 0; }
+  .zone-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+    min-height: 46px; align-content: flex-start; padding: 0 2px 6px;
+  }
+  .ztag { font-size: 9.5px; font-weight: 600; letter-spacing: .1em; padding: 1px 5px; border-radius: 4px; border: 1px solid currentColor; flex: none; }
+  .zone.stack .ztag { color: #8fb8ff; }
+  .zone.heap .ztag { color: #5fd6c6; }
+  .zone.static .ztag { color: #b9a4ff; }
+  .zname { font-size: 12px; color: var(--text); }
+  .pill {
+    margin-left: auto; font-size: 10px; line-height: 1.55; color: #c9d3e6; white-space: nowrap;
+    border: 1px solid var(--line); background: rgba(10,14,22,.75); border-radius: 999px; padding: 1px 8px;
+  }
+  .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; }
+  .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0 7px; }
+  .staticgrid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; }
+
+  /* allocation containers: a stack frame holds its own variable cells; an object / array holds its own field / element cells */
+  .alloc {
+    position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--cg);
+    padding: 6px; border: 1px solid var(--line); border-radius: 12px;
+    background: rgba(13, 19, 30, .55);
+  }
+  .alloc > .cellblk {
+    flex: none; height: var(--ch); min-height: var(--ch);
+    width: calc((100% - (var(--cols) - 1) * var(--cg)) / var(--cols) * var(--span, 1) + (var(--span, 1) - 1) * var(--cg));
+  }
+  .alloc.frame-alloc { border-color: rgba(91, 157, 255, .30); background: rgba(91, 157, 255, .045); }
+  .alloc.frame-alloc.cur { border-color: rgba(140, 185, 250, .58); background: rgba(91, 157, 255, .075); }
+  .alloc.heap-alloc {
+    border-color: color-mix(in srgb, var(--oc, #35b8a6) 40%, #2b384c);
+    background: rgba(15, 32, 34, .48); border-left: 3px solid var(--oc, var(--teal));
+  }
+  .alloc.nf { border-color: var(--green); animation: framePush .34s cubic-bezier(.2, .8, .3, 1); }
+  .alloc.nf > .fhead { border-color: rgba(69, 201, 124, .78); background: rgba(43, 110, 90, .35); }
+  .alloc.heap-alloc.is-new { border-color: var(--green); box-shadow: 0 0 0 1px rgba(69, 201, 124, .32); animation: heapIn .38s cubic-bezier(.26, .8, .32, 1); }
+  .alloc.hl { outline: 2px solid var(--oc, #bcd4ff); outline-offset: 2px; z-index: 6; }
+  .chip.ref.hl { outline: 2px solid var(--oc, #5b9dff); outline-offset: 2px; }
+
+  .edges { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; overflow: visible; }
+
+  /* ---------- one memory cell ---------- */
+  .cellblk {
+    position: relative; min-width: 0; padding: 5px 8px 6px;
+    background: #101824; border: 1px solid #2b384c; border-radius: 7px;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow: hidden;
+  }
+  .cellblk .cut { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
+  .cellblk .cut-h { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
+
+  /* region colours: every cell of a region is outlined and tinted with the region colour */
+  .r-stack:not(.free) { background: #15243c; border-color: rgba(110,160,245,.55); }
+  .r-heap:not(.free)  { background: #112a2a; border-color: rgba(85,195,180,.50); }
+  .r-static:not(.free){ background: #1d1a36; border-color: rgba(170,150,245,.50); }
+  .cellblk.free { align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em; }
+  .r-stack.free { background: rgba(91,157,255,.12); border: 1px solid rgba(91,157,255,.46); color: rgba(172,201,246,.55); }
+  .r-heap.free  { background: rgba(53,184,166,.10); border: 1px solid rgba(53,184,166,.44); color: rgba(142,222,207,.55); }
+  .r-static.free{ background: rgba(167,139,250,.10); border: 1px solid rgba(167,139,250,.44); color: rgba(192,177,250,.55); }
+  .cellblk.free span { pointer-events: none; }
+
+  .cellblk.objblk { border-left: 3px solid var(--oc, var(--line)); }
+  .cellblk.ohead { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .cellblk.pad { background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.2); color: var(--muted); }
+
+  .cellblk.fhead { background: #21395f; border-color: rgba(140,185,250,.75); }
+  .cellblk.fhead.cur { background: #2a4a7c; border-color: rgba(170,205,255,.95); box-shadow: 0 0 0 1px rgba(140,185,250,.45); }
+  .fhead .b-sub { color: #b9cdea; }
+
+  /* state highlights (declared after region colours so they win) */
+  .cellblk.changed { background: rgba(242,184,75,.17); border-color: var(--amber); border-left-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
+  .cellblk.newslot { background: rgba(69,201,124,.13); border-color: rgba(69,201,124,.62); border-left-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+  @keyframes framePush { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes heapIn { 0% { opacity: 0; transform: translateY(-14px) scale(.94); } 65% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+
+  .ecell.cursor { border-color: #9fc2ff; background: rgba(91,157,255,.28); box-shadow: 0 0 0 2px rgba(140,185,250,.6); overflow: visible; z-index: 3; }
+  .ecell.cursor::before {
+    content: attr(data-cursor); position: absolute; left: 50%; top: -19px; transform: translateX(-50%);
+    background: #16233a; border: 1px solid rgba(140,185,250,.8); color: #bcd4ff;
+    font-size: 10px; line-height: 1.45; padding: 0 5px; border-radius: 4px; white-space: nowrap; z-index: 5;
+  }
+  .cellblk.hl { outline: 2px solid var(--oc, #bcd4ff); outline-offset: 2px; z-index: 6; }
+
+  .b-top { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 9.5px; color: var(--muted); line-height: 1.3; }
+  .b-top .b-side { margin-left: auto; white-space: nowrap; flex: none; }
+  .b-main { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+  .b-sub { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+  .b-name { font-size: 10px; color: #c3cde0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .b-val { display: flex; align-items: center; min-width: 0; }
+  .b-center { font-size: 10px; color: var(--muted); display: flex; align-items: center; justify-content: center; flex: 1; }
+
+  .fpos, .sl, .stype, .ssz, .blkpos, .newtag {
+    flex: none; font-size: 9px; line-height: 1.5; padding: 0 4px; border-radius: 4px;
+    white-space: nowrap; border: 1px solid rgba(255,255,255,.12); color: var(--muted); background: rgba(10,14,22,.5);
+  }
+  .fpos { color: #bcd4ff; background: rgba(91,157,255,.18); border-color: rgba(140,185,250,.5); }
+  .stype { color: #c3cde0; }
+  .ssz { margin-left: auto; color: #a9bcd6; }
+  .blkpos { color: #dfe7f3; }
+  .newtag { color: #9ce7bc; border-color: rgba(69,201,124,.5); background: rgba(69,201,124,.14); }
+  .otype-note { color: var(--muted); font-size: 10px; margin-left: 3px; }
+
+  .chip {
+    display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: rgba(10,14,22,.62); border: 1px solid rgba(255,255,255,.16); border-radius: 6px;
+    padding: 1px 6px; font-size: 11.5px; color: #e4ebf6;
+  }
+  .chip.ref { border-color: var(--oc, #5b9dff); color: #e6eefb; }
+  .chip.ref::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--oc, #5b9dff); margin-right: 5px; }
+  .chip.null { color: var(--muted); }
+
+  .fx-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 70; overflow: visible; }
+  .fly-token {
+    position: fixed; left: 0; top: 0; z-index: 80; pointer-events: none; opacity: 0;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    padding: 3px 10px; border-radius: 999px;
+    background: #1d2433; border: 1px solid var(--oc, #5b9dff); color: #eef3ff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.45); will-change: transform, opacity;
+  }
+  .fly-token::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--oc, #5b9dff); flex: none; }
+  .fly-token.detach { border-style: dashed; background: #1a1d26; color: var(--muted); }
+  .ghost-obj, .ghost-frame {
+    position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box;
+    border: 1px dashed var(--red); border-radius: 8px; background: rgba(236,106,94,.08);
+    color: #f2a39c; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    display: flex; align-items: center; justify-content: center; padding: 0 8px; text-align: center;
+    transition: opacity .55s ease, transform .55s ease;
+  }
+  .ghost-frame { border-color: var(--accent); background: rgba(91,157,255,.08); color: #a9c8ff; }
+
+  footer {
+    flex: none; min-height: 42px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 9px 16px; background: var(--panel); border-top: 1px solid var(--line);
+  }
+  .ev {
+    font-size: 12.5px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+  }
+  .ev.new { color: #9ce7bc; border-color: rgba(69,201,124,.4); }
+  .ev.field, .ev.local, .ev.static { color: #f5cf8a; border-color: rgba(242,184,75,.35); }
+  .ev.call, .ev.return, .ev.start { color: #a9c8ff; border-color: rgba(91,157,255,.4); }
+  .ev.gc { color: #f2a39c; border-color: rgba(236,106,94,.35); }
+  .ev.step { color: var(--muted); }
+
+  #empty { padding: 70px 24px; text-align: center; color: var(--muted); font-size: 13px; line-height: 2; }
+  .filebtn { color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MemViz<span class="tag">Java · JDI 实时追踪</span></div>
+  <div class="meta" id="meta"></div>
+  <div class="controls">
+    <button id="prev" title="上一步 (←)">◀</button>
+    <span class="step-label" id="stepLabel">– / –</span>
+    <button id="next" title="下一步 (→)">▶</button>
+    <input type="range" id="slider" min="0" max="0" value="0">
+    <button id="play" title="自动播放">播放</button>
+    <button id="linesBtn" title="显示 / 隐藏常驻引用连线">连线：关</button>
+  </div>
+</header>
+
+<main>
+  <aside class="code" id="code"></aside>
+  <section class="mem-wrap">
+    <div class="board" id="mem" hidden>
+      <section class="zone stack">
+        <header class="zone-head"><span class="ztag">STACK</span><span class="zname">线程栈</span><span class="pill" id="stackStat">–</span></header>
+        <div class="zone-body" id="frames"></div>
+      </section>
+      <section class="zone heap">
+        <header class="zone-head"><span class="ztag">HEAP</span><span class="zname">堆 · 对象与数组</span><span class="pill" id="heapStat">–</span></header>
+        <div class="zone-body" id="objs"></div>
+      </section>
+      <section class="zone static">
+        <header class="zone-head"><span class="ztag">META</span><span class="zname">静态区</span><span class="pill" id="staticStat">–</span></header>
+        <div class="staticgrid" id="statics"></div>
+      </section>
+      <svg class="edges" id="edges" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div id="empty" hidden>
+      还没有可显示的 trace，请先运行 <code>scripts/run.sh</code> 生成 <code>out/trace.json</code>，<br>
+      或直接 <label class="filebtn">选择 trace.json<input type="file" id="file" accept=".json" hidden></label>
+    </div>
+  </section>
+</main>
+
+<footer id="events"></footer>
+
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"ArrayDemo","stepCount":17,"truncated":false,"source":"public class ArrayDemo {\n    static int sum(int[] a, int count) {\n        int total = 0;\n        for (int i = 0; i \u003c count; i++) {\n            total = total + a[i];\n        }\n        return total;\n    }\n\n    public static void main(String[] args) {\n        int[] scores = new int[3];\n        scores[0] = 90;\n        scores[1] = 85;\n        scores[2] = 77;\n        int result = sum(scores, 3);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T06:13:59.693727Z","config":{"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":11,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":12,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 scores = int[] #38","frame":0,"name":"scores","to":"int[] #38"},{"type":"new","text":"创建 int[] #38","id":"38"}]},{"index":2,"line":13,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":13,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"0"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[0]: 0 → 90","id":"38","field":"0","from":"0","to":"90"}]},{"index":3,"line":14,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":14,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"0"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[1]: 0 → 85","id":"38","field":"1","from":"0","to":"85"}]},{"index":4,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"field","text":"int[] #38[2]: 0 → 77","id":"38","field":"2","from":"0","to":"77"}]},{"index":5,"line":3,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":3,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 sum(a = int[] #38, count = 3)","frame":0}]},{"index":6,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 total = 0","frame":0,"name":"total","to":"0"}]},{"index":7,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"0"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 i = 0","frame":0,"name":"i","to":"0"}]},{"index":8,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"0"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 0 → 90","frame":0,"name":"total","from":"0","to":"90"}]},{"index":9,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"90"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 0 → 1","frame":0,"name":"i","from":"0","to":"1"}]},{"index":10,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 90 → 175","frame":0,"name":"total","from":"90","to":"175"}]},{"index":11,"line":5,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":5,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"175"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 i: 1 → 2","frame":0,"name":"i","from":"1","to":"2"}]},{"index":12,"line":4,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":4,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}},{"name":"i","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"变量 total: 175 → 252","frame":0,"name":"total","from":"175","to":"252"}]},{"index":13,"line":7,"cls":"ArrayDemo","method":"sum","frames":[{"class":"ArrayDemo","method":"sum","line":7,"locals":[{"name":"a","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"count","value":{"kind":"primitive","type":"int","value":"3"}},{"name":"total","value":{"kind":"primitive","type":"int","value":"252"}}]},{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3},{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 7 行（sum）"}]},{"index":14,"line":15,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":15,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":15,"line":16,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":16,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"local","text":"新变量 result = 252","frame":0,"name":"result","to":"252"}]},{"index":16,"line":17,"cls":"ArrayDemo","method":"main","frames":[{"class":"ArrayDemo","method":"main","line":17,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"scores","value":{"kind":"ref","type":"int[]","id":"38"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"252"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0},{"id":"38","type":"int[]","kind":"array","elements":[{"kind":"primitive","type":"int","value":"90"},{"kind":"primitive","type":"int","value":"85"},{"kind":"primitive","type":"int","value":"77"}],"length":3}],"statics":{},"events":[{"type":"step","text":"到达第 17 行（main）"}]}]}</script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var PALETTE = ['#5b9dff', '#35b8a6', '#f2b84b', '#a78bfa', '#ff8a7a', '#45c97c', '#f472b6', '#38bdf8'];
+  var NEUTRAL = '#8a94a7';
+  var CELL = 4;                 // one memory cell = 4 bytes (one 32-bit slot)
+  var STACK_COLS = 3, HEAP_COLS = 4;   // vertical bands: 3 + 4 + 1 = 8 cols; 8 rows -> 64 cells
+  var STACK_BASE = 24, HEAP_BASE = 32, STATIC_BASE = 8; // cells per region (24 + 32 + 8 = 64)
+  var PAD_INNER = '<div class="b-top"><span class="ssz">对齐</span></div><div class="b-center">填充 4B</div>';
+  var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null };
+
+  // ---------------------------------------------------------------- helpers
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function objColor(id) {
+    return state.colors.get(String(id)) || '#5b9dff';
+  }
+
+  function shortVal(v) {
+    if (!v || v.kind === 'null') return 'null';
+    if (v.kind === 'primitive') return String(v.value);
+    return v.display != null ? v.display : (v.type + ' #' + v.id);
+  }
+
+  function sameVal(a, b) {
+    if (!a || !b) return a === b;
+    if (a.kind !== b.kind) return false;
+    if (a.kind === 'ref') return String(a.id) === String(b.id);
+    if (a.kind === 'primitive') return a.type === b.type && a.value === b.value;
+    return true;
+  }
+
+  function valHtml(v) {
+    if (!v || v.kind === 'null') return '<span class="chip null">null</span>';
+    if (v.kind === 'primitive') return '<span class="chip">' + esc(v.value) + '</span>';
+    var label = v.display != null ? v.display : (v.type + ' #' + v.id);
+    return '<span class="chip ref" data-ref-to="' + esc(v.id) + '" style="--oc:' + objColor(v.id) + '">' + esc(label) + '</span>';
+  }
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  // ---------------------------------------------------------------- size model (from probed JVM config)
+
+  function isWide(t) { return t === 'long' || t === 'double'; }
+
+  function readConfig(meta) {
+    var c = (meta && meta.config) || {};
+    var coops = c.compressedOops !== false;
+    var refB = Number(c.referenceBytes) || (coops ? 4 : 8);
+    var objH = Number(c.objectHeaderBytes) || (coops ? 12 : 16);
+    var arrH = Number(c.arrayHeaderBytes) || (coops ? 16 : 20);
+    var align = Number(c.objectAlignment) || 8;
+    return {
+      compressedOops: coops,
+      compressedClassPointers: c.compressedClassPointers !== false && coops,
+      referenceBytes: refB,
+      refCells: Math.ceil(refB / CELL),
+      objectHeaderBytes: objH,
+      objectHeaderCells: Math.ceil(objH / CELL),
+      arrayHeaderBytes: arrH,
+      arrayHeaderCells: Math.ceil(arrH / CELL),
+      objectAlignment: align,
+      alignCells: Math.max(1, Math.round(align / CELL))
+    };
+  }
+
+  function cfg() {
+    return state.cfg || {
+      referenceBytes: 4, refCells: 1, objectHeaderBytes: 12, objectHeaderCells: 3,
+      arrayHeaderBytes: 16, arrayHeaderCells: 4, objectAlignment: 8, alignCells: 2,
+      compressedOops: true, compressedClassPointers: true
+    };
+  }
+
+  function refCells() { return cfg().refCells; }
+
+  function valSpan(v) {
+    if (!v || v.kind !== 'primitive') return refCells();
+    return isWide(v.type) ? 2 : 1;
+  }
+
+  function valTypeLabel(v) {
+    if (!v || v.kind !== 'primitive') return '引用';
+    return v.type;
+  }
+
+  function cuts(span) {
+    var h = '';
+    for (var i = 1; i < span; i++) {
+      h += '<span class="cut" style="left: calc(' + i + ' * (100% + var(--cg)) / ' + span + ' - var(--cg) / 2)"></span>';
+    }
+    return h;
+  }
+
+  function cutsV(span) {
+    var h = '';
+    for (var i = 1; i < span; i++) {
+      h += '<span class="cut-h" style="top: calc(' + i + ' * (100% + var(--cg)) / ' + span + ' - var(--cg) / 2)"></span>';
+    }
+    return h;
+  }
+
+  // horizontal cells (inside a stack-frame or heap container): --span = occupied cell count
+  function blockHtml(cls, span, attrs, inner, extraStyle) {
+    var st = ['--span:' + span];
+    if (extraStyle) st.push(extraStyle);
+    return '<div class="cellblk ' + cls + '"'
+      + ' style="' + st.join('; ') + '"'
+      + (attrs ? ' ' + attrs : '') + '>' + cuts(span) + inner + '</div>';
+  }
+
+  // vertical blocks (static zone, 1 column wide): span rows
+  function blockHtmlV(cls, span, attrs, inner, extraStyle) {
+    var st = [];
+    if (span > 1) st.push('grid-row: span ' + span);
+    if (extraStyle) st.push(extraStyle);
+    return '<div class="cellblk ' + cls + '"'
+      + (st.length ? ' style="' + st.join('; ') + '"' : '')
+      + (attrs ? ' ' + attrs : '') + '>' + cutsV(span) + inner + '</div>';
+  }
+
+  function freeBlk(region) { return '<div class="cellblk free ' + region + '"><span>空闲</span></div>'; }
+
+  function padBlk(region) {
+    return '<div class="cellblk pad ' + region + '">' + PAD_INNER + '</div>';
+  }
+
+  function repeatFree(n, region) {
+    var s = '';
+    for (var i = 0; i < n; i++) s += freeBlk(region);
+    return s;
+  }
+
+  // ---------------------------------------------------------------- static rendering
+
+  function buildCode(src) {
+    var lines = String(src || '').replace(/\n$/, '').split('\n');
+    $('code').innerHTML = lines.map(function (ln, i) {
+      return '<div class="ln" data-line="' + (i + 1) + '"><span class="no">' + (i + 1) + '</span><span class="src">' + esc(ln) + '</span></div>';
+    }).join('');
+  }
+
+  function computeCursors(step) {
+    var out = new Map();
+    var idxName = /^(i|j|k|idx|index|p|pos)$/i;
+    var frames = step.frames || [];
+    var heap = step.heap || [];
+    for (var fi = 0; fi < frames.length; fi++) {
+      var locals = frames[fi].locals || [];
+      var arrIds = [];
+      locals.forEach(function (l) { if (l.value.kind === 'ref') arrIds.push(String(l.value.id)); });
+      if (!arrIds.length) continue;
+      for (var i = 0; i < locals.length; i++) {
+        var l = locals[i];
+        if (l.value.kind !== 'primitive' || l.value.type !== 'int' || !idxName.test(l.name)) continue;
+        var idx = Number(l.value.value);
+        if (!Number.isInteger(idx) || idx < 0) continue;
+        for (var h = 0; h < heap.length; h++) {
+          var o = heap[h];
+          var oid = String(o.id);
+          if (o.kind !== 'array' || arrIds.indexOf(oid) === -1) continue;
+          if (out.has(oid)) continue;
+          if (idx >= o.length || idx >= (o.elements || []).length) continue;
+          out.set(oid, { index: idx, label: l.name + ' = ' + idx });
+        }
+      }
+    }
+    return out;
+  }
+
+  function loadTrace(data) {
+    if (!data || !data.steps) return;
+    state.trace = data;
+    state.order = new Map();
+    data.steps.forEach(function (s) {
+      (s.heap || []).forEach(function (o) {
+        var id = String(o.id);
+        if (!state.order.has(id)) state.order.set(id, state.order.size);
+      });
+    });
+    state.colors = new Map();
+    state.order.forEach(function (idx, id) { state.colors.set(id, PALETTE[idx % PALETTE.length]); });
+    state.allocTotal = [];
+    var seen = new Set();
+    data.steps.forEach(function (s) {
+      (s.heap || []).forEach(function (o) { seen.add(String(o.id)); });
+      state.allocTotal.push(seen.size);
+    });
+    state.cursorByStep = data.steps.map(computeCursors);
+    state.cfg = readConfig(data.meta);
+    var meta = data.meta || {};
+    $('meta').textContent = (meta.mainClass || '') + ' · ' + data.steps.length + ' 步' + (meta.truncated ? ' · 已截断' : '');
+    buildCode(meta.source || '');
+    $('slider').max = Math.max(0, data.steps.length - 1);
+    $('mem').hidden = false;
+    $('empty').hidden = true;
+    var m = /step=(\d+)/.exec(location.hash || '');
+    state.step = m ? Math.min(data.steps.length - 1, Number(m[1])) : 0;
+    render();
+  }
+
+  function render() {
+    var trace = state.trace;
+    if (!trace) return;
+    var s = trace.steps[state.step];
+    if (!s) return;
+    state.hoverId = null;
+
+    document.querySelectorAll('.ln').forEach(function (el) {
+      el.classList.toggle('active', Number(el.dataset.line) === s.line);
+    });
+    var activeLn = document.querySelector('.ln.active');
+    if (activeLn) activeLn.scrollIntoView({ block: 'nearest' });
+
+    var sets = { newIds: new Set(), fields: new Set(), locals: new Set(), allocSlots: new Set(), statics: new Set() };
+    (s.events || []).forEach(function (e) {
+      if (e.type === 'new') sets.newIds.add(String(e.id));
+      else if (e.type === 'field') sets.fields.add(String(e.id) + '.' + e.field);
+      else if (e.type === 'local') {
+        sets.locals.add(e.frame + '|' + e.name);
+        if (e.from === undefined || e.from === null) sets.allocSlots.add(e.frame + '|' + e.name);
+      } else if (e.type === 'static') sets.statics.add(e.name);
+    });
+
+    var C = cfg();
+    var framesRaw = s.frames || [];
+    var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
+    var hasCall = (s.events || []).some(function (e) { return e.type === 'call'; });
+
+    // ---------- STACK band: 3 cells wide, base 8 rows (24 cells) ----------
+    // Every stack frame is ONE allocation container (blue box) that encloses its own frame-header cell
+    // and its own variable slot cells. Frames stack downward: main first, callees appended below.
+    var stackCols = STACK_COLS;
+    var stackUsed = 0, stackHtml = '';
+    frames.forEach(function (item) {
+      var f = item.f, idx = item.idx;
+      var depth = framesRaw.length - idx;
+      var fpos = '帧 ' + depth + (idx === 0 ? ' · 栈顶' : '');
+      var fname = (f.method === '<init>' ? f['class'] + '.<init>' : f.method) + '()';
+      var nf = hasCall && idx === 0;
+      var slotSum = 0;
+      var slotHtml = (f.locals || []).map(function (l, li) {
+        var span = valSpan(l.value);
+        slotSum += span;
+        var key = idx + '|' + l.name;
+        var changed = sets.locals.has(key);
+        var alloc = sets.allocSlots.has(key);
+        var cls = 'r-stack slot' + (changed ? ' changed' : '') + (alloc ? ' newslot' : '');
+        var inner = '<div class="b-top"><span class="sl" title="帧内槽位 ' + li + '">槽 ' + li + '</span>'
+          + '<span class="stype">' + esc(valTypeLabel(l.value)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+          + '<div class="b-name">' + esc(l.name) + (alloc ? ' <span class="newtag">+槽</span>' : '') + '</div>'
+          + '<div class="b-val">' + valHtml(l.value) + '</div>';
+        return blockHtml(cls, span, 'data-slot="local-' + idx + '-' + esc(l.name) + '"', inner);
+      });
+      var frameCells = 2 + slotSum;
+      stackUsed += frameCells;
+      var headInner = '<div class="b-top"><span class="fpos">' + fpos + '</span><span class="b-side">帧头 8B</span></div>'
+        + '<div class="b-main">' + esc(fname) + '</div>'
+        + '<div class="b-sub">第 ' + f.line + ' 行 · 帧共 ' + (frameCells * CELL) + 'B（' + frameCells + ' 格）</div>';
+      var headCell = blockHtml('r-stack fhead' + (idx === 0 ? ' cur' : ''), 2, '', headInner);
+      stackHtml += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + stackCols + '">'
+        + headCell + slotHtml.join('') + '</div>';
+    });
+    var stackRows = Math.max(8, Math.ceil(stackUsed / stackCols));
+    var stackCells = stackRows * stackCols;
+    var stackFree = Math.max(0, stackCells - stackUsed);
+    $('frames').innerHTML = stackHtml + (stackFree
+      ? '<div class="freegrid" style="grid-template-columns:repeat(' + stackCols + ',minmax(0,1fr))">' + repeatFree(stackFree, 'r-stack') + '</div>'
+      : '');
+    $('stackStat').textContent = framesRaw.length + ' 帧 · ' + stackUsed + '/' + stackCells + ' 格 · ' + (stackUsed * CELL) + 'B';
+
+    // ---------- HEAP band: heapCols cells wide, base 8 rows ----------
+    // Every object / array / string is ONE allocation container (colored box) that encloses its own
+    // header cell, field cells and (for arrays) its element cells laid out contiguously inside the box.
+    var heapCols = Math.max(4, C.arrayHeaderCells, C.objectHeaderCells);
+    $('mem').style.gridTemplateColumns = stackCols + 'fr ' + heapCols + 'fr 1fr';
+    var cursors = (state.cursorByStep && state.cursorByStep[state.step]) || new Map();
+    var heap = (s.heap || []).slice().sort(function (a, b) {
+      return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
+    });
+    var heapUsed = 0, heapHtml = '';
+
+    heap.forEach(function (o) {
+      var oid = String(o.id);
+      var isNew = sets.newIds.has(oid);
+      var color = objColor(oid);
+      var items = [];
+      var used = 0;
+      var pos = '块 ' + ((state.order.get(oid) || 0) + 1);
+
+      function pushBlk(span, cls, attrs, inner) {
+        items.push(blockHtml('r-heap ' + cls, span, attrs, inner));
+      }
+      function pushPads(n) {
+        for (var p = 0; p < n; p++) {
+          items.push(padBlk('r-heap'));
+          used += 1;
+        }
+      }
+
+      if (o.kind === 'string') {
+        var disp = o.display || '""';
+        var raw = disp.replace(/^"|"$/g, '');
+        var bytes = Math.max(1, raw.length);
+        var contentCells = Math.max(1, Math.min(heapCols, Math.ceil(bytes / CELL)));
+        var oh = C.objectHeaderCells;
+        used = oh + contentCells;
+        pushBlk(oh, 'ohead', ' data-objhead="' + esc(oid) + '"',
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + C.objectHeaderBytes + 'B</span></div>'
+          + '<div class="b-main">String<span class="otype-note">#' + esc(oid) + '</span></div>');
+        pushBlk(contentCells, 'oval', '',
+          '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + 'B → ' + contentCells + ' 格</span></div>'
+          + '<div class="b-val"><span class="chip">' + esc(disp) + '</span></div>');
+        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
+      } else if (o.kind === 'array') {
+        var cur = cursors.get(oid);
+        var els = o.elements || [];
+        var ah = C.arrayHeaderCells;
+        used = ah;
+        pushBlk(ah, 'ohead', ' data-objhead="' + esc(oid) + '"',
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">数组头 ' + C.arrayHeaderBytes + 'B</span></div>'
+          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + ' · 长度 ' + o.length + '</span></div>');
+        els.forEach(function (v, i) {
+          var span = valSpan(v);
+          used += span;
+          var isCur = cur && cur.index === i;
+          var cellChanged = sets.fields.has(oid + '.' + i);
+          var cls = 'ecell' + (cellChanged ? ' changed' : '') + (isCur ? ' cursor' : '');
+          var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '');
+          pushBlk(span, cls, attrs,
+            '<div class="b-top"><span class="sl">[' + i + ']</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+            + '<div class="b-val">' + valHtml(v) + '</div>');
+        });
+        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
+      } else {
+        var fields = o.fields || [];
+        var oh2 = C.objectHeaderCells;
+        used = oh2;
+        pushBlk(oh2, 'ohead', ' data-objhead="' + esc(oid) + '"',
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">对象头 ' + C.objectHeaderBytes + 'B</span></div>'
+          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + '</span></div>');
+        fields.forEach(function (f, fi) {
+          var span = valSpan(f.value);
+          used += span;
+          var changed = sets.fields.has(oid + '.' + f.name);
+          pushBlk(span, 'slot' + (changed ? ' changed' : ''), 'data-slot="field-' + esc(oid) + '-' + esc(f.name) + '"',
+            '<div class="b-top"><span class="sl" title="对象内字段格 ' + fi + '">格 ' + fi + '</span>'
+            + '<span class="stype">' + esc(valTypeLabel(f.value)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+            + '<div class="b-name">' + esc(f.name) + '</div>'
+            + '<div class="b-val">' + valHtml(f.value) + '</div>');
+        });
+        pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
+      }
+
+      heapUsed += used;
+      heapHtml += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + heapCols + '">'
+        + items.join('') + '</div>';
+    });
+
+    var heapRows = Math.max(8, Math.ceil(heapUsed / heapCols));
+    var heapCells = heapRows * heapCols;
+    var heapFree = Math.max(0, heapCells - heapUsed);
+    heapHtml += heapFree
+      ? '<div class="freegrid" style="grid-template-columns:repeat(' + heapCols + ',minmax(0,1fr))">' + repeatFree(heapFree, 'r-heap') + '</div>'
+      : '';
+    $('objs').innerHTML = heapHtml;
+    $('heapStat').textContent = heap.length + ' 对象 · ' + heapUsed + '/' + heapCells + ' 格 · ' + (heapUsed * CELL) + 'B';
+
+    // ---------- META band: single vertical column, base 8 cells (8 rows) ----------
+    // Static fields are laid out top-to-bottom; long/double span 2 rows.
+    var statics = Object.entries(s.statics || {});
+    var staticUsed = 0, staticHtml = '';
+    statics.forEach(function (entry) {
+      var key = entry[0], val = entry[1];
+      var span = valSpan(val);
+      staticUsed += span;
+      var changed = sets.statics.has(key);
+      var fieldName = key.indexOf('.') >= 0 ? key.slice(key.lastIndexOf('.') + 1) : key;
+      var inner = '<div class="b-top"><span class="sl">static</span><span class="stype">' + esc(valTypeLabel(val)) + '</span><span class="ssz">' + (span * CELL) + 'B</span></div>'
+        + '<div class="b-name" title="' + esc(key) + '">' + esc(fieldName) + '</div>'
+        + '<div class="b-val">' + valHtml(val) + '</div>';
+      staticHtml += blockHtmlV('r-static sfield' + (changed ? ' changed' : ''), span, 'data-slot="static-' + esc(key) + '"', inner);
+    });
+    var staticCells = Math.max(STATIC_BASE, staticUsed);
+    staticHtml += repeatFree(staticCells - staticUsed, 'r-static');
+    $('statics').innerHTML = staticHtml;
+    $('staticStat').textContent = statics.length + ' 字段 · ' + staticUsed + '/' + staticCells + ' 格 · ' + (staticUsed * CELL) + 'B';
+
+    $('events').innerHTML = (s.events || []).map(function (e) {
+      return '<span class="ev ' + esc(e.type) + '">' + esc(e.text) + '</span>';
+    }).join('');
+
+    $('stepLabel').textContent = (state.step + 1) + ' / ' + trace.steps.length;
+    $('slider').value = state.step;
+    $('prev').disabled = state.step === 0;
+    $('next').disabled = state.step >= trace.steps.length - 1;
+
+    if (state.showLines) requestAnimationFrame(drawLines);
+    else clearLines();
+  }
+
+  // ---------------------------------------------------------------- optional persistent lines
+
+  function clearLines() {
+    var svg = $('edges');
+    if (svg) svg.innerHTML = '';
+  }
+
+  function drawLines() {
+    var mem = $('mem'), svg = $('edges');
+    if (!mem || mem.hidden || !state.showLines) return;
+    var base = mem.getBoundingClientRect();
+    var w = mem.scrollWidth, h = mem.scrollHeight;
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.innerHTML = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+      + '<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>';
+    var NS = 'http://www.w3.org/2000/svg';
+    mem.querySelectorAll('[data-ref-to]').forEach(function (el) {
+      var id = el.getAttribute('data-ref-to');
+      var tgt = mem.querySelector('[data-objhead="' + id + '"]');
+      if (!tgt) return;
+      var a = el.getBoundingClientRect(), b = tgt.getBoundingClientRect();
+      var sx = a.right - base.left, sy = a.top + a.height / 2 - base.top;
+      var tx = b.left - base.left, ty = b.top + b.height / 2 - base.top;
+      var path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', 'M ' + sx + ' ' + sy + ' C ' + (sx + 46) + ' ' + sy + ', ' + (tx - 56) + ' ' + ty + ', ' + (tx - 2) + ' ' + ty);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', objColor(id));
+      path.setAttribute('stroke-width', '1.4');
+      path.setAttribute('opacity', '0.75');
+      path.setAttribute('marker-end', 'url(#ah)');
+      svg.appendChild(path);
+    });
+  }
+
+  // ---------------------------------------------------------------- transition animations
+
+  function ensureFxLayer() {
+    var svg = $('fx-layer');
+    if (!svg) {
+      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('id', 'fx-layer');
+      svg.setAttribute('class', 'fx-layer');
+      document.body.appendChild(svg);
+    }
+    return svg;
+  }
+
+  function clearFx() {
+    document.querySelectorAll('.fly-token, .ghost-obj, .ghost-frame').forEach(function (el) { el.remove(); });
+    var svg = $('fx-layer');
+    if (svg) svg.innerHTML = '';
+  }
+
+  function captureRects() {
+    var out = { slots: new Map(), objs: new Map(), frames: new Map() };
+    document.querySelectorAll('#mem [data-slot]').forEach(function (el) { out.slots.set(el.getAttribute('data-slot'), el.getBoundingClientRect()); });
+    var ub = new Map();
+    document.querySelectorAll('#mem [data-oid]').forEach(function (el) {
+      var id = el.getAttribute('data-oid');
+      var r = el.getBoundingClientRect();
+      var u = ub.get(id);
+      if (!u) ub.set(id, { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      else {
+        u.left = Math.min(u.left, r.left); u.top = Math.min(u.top, r.top);
+        u.right = Math.max(u.right, r.right); u.bottom = Math.max(u.bottom, r.bottom);
+      }
+    });
+    ub.forEach(function (u, id) { out.objs.set(id, { left: u.left, top: u.top, width: u.right - u.left, height: u.bottom - u.top }); });
+    document.querySelectorAll('#mem [data-frame]').forEach(function (el) { out.frames.set(el.getAttribute('data-frame'), el.getBoundingClientRect()); });
+    return out;
+  }
+
+  function bez(p0, p1, p2, p3, t) {
+    var u = 1 - t;
+    var a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y };
+  }
+
+  function easeInOut(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function flightPath(from, to) {
+    var p0 = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+    var p3 = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+    var dx = p3.x - p0.x, dy = p3.y - p0.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var nx = -dy / dist, ny = dx / dist;
+    var lift = Math.min(64, Math.max(22, dist * 0.2));
+    return {
+      p0: p0, p3: p3,
+      p1: { x: p0.x + dx * 0.28 + nx * lift, y: p0.y + dy * 0.28 + ny * lift },
+      p2: { x: p0.x + dx * 0.72 + nx * lift, y: p0.y + dy * 0.72 + ny * lift }
+    };
+  }
+
+  function flyToken(from, to, label, color) {
+    var svg = ensureFxLayer();
+    var token = document.createElement('div');
+    token.className = 'fly-token';
+    token.style.setProperty('--oc', color);
+    token.textContent = label;
+    document.body.appendChild(token);
+    var tw = token.offsetWidth, th = token.offsetHeight;
+
+    var c = flightPath(from, to);
+    var trail = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    trail.setAttribute('fill', 'none');
+    trail.setAttribute('stroke', color);
+    trail.setAttribute('stroke-width', '2');
+    trail.setAttribute('stroke-linecap', 'round');
+    trail.setAttribute('opacity', '0.5');
+    svg.appendChild(trail);
+
+    var duration = 520;
+    var start = performance.now();
+    function frame(now) {
+      var t = Math.min(1, (now - start) / duration);
+      var e = easeInOut(t);
+      var pt = bez(c.p0, c.p1, c.p2, c.p3, e);
+      var sc = t >= 1 ? 1.06 : 1;
+      token.style.opacity = '1';
+      token.style.transform = 'translate(' + (pt.x - tw / 2) + 'px,' + (pt.y - th / 2) + 'px) scale(' + sc + ')';
+      var pts = [];
+      for (var i = 0; i <= 16; i++) {
+        var q = bez(c.p0, c.p1, c.p2, c.p3, e * i / 16);
+        pts.push((i === 0 ? 'M' : 'L') + q.x.toFixed(1) + ' ' + q.y.toFixed(1));
+      }
+      trail.setAttribute('d', pts.join(' '));
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        setTimeout(function () {
+          trail.style.transition = 'opacity .28s';
+          trail.style.opacity = '0';
+          setTimeout(function () { trail.remove(); }, 320);
+        }, 70);
+        setTimeout(function () {
+          token.style.transition = 'opacity .22s ease, transform .22s ease';
+          token.style.opacity = '0';
+          token.style.transform = 'translate(' + (pt.x - tw / 2) + 'px,' + (pt.y - th / 2 - 5) + 'px) scale(.94)';
+          setTimeout(function () { token.remove(); }, 260);
+        }, 150);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function detachToken(from, label, color) {
+    var token = document.createElement('div');
+    token.className = 'fly-token detach';
+    token.style.setProperty('--oc', color);
+    token.textContent = label;
+    document.body.appendChild(token);
+    var tw = token.offsetWidth, th = token.offsetHeight;
+    var x = from.left + from.width / 2 - tw / 2;
+    var y = from.top + from.height / 2 - th / 2;
+    token.style.opacity = '1';
+    token.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        token.style.transition = 'opacity .5s ease, transform .5s ease';
+        token.style.opacity = '0';
+        token.style.transform = 'translate(' + (x - 24) + 'px,' + (y - 34) + 'px) scale(.86)';
+      });
+    });
+    setTimeout(function () { token.remove(); }, 620);
+  }
+
+  function ghostBox(rect, label, color, cls, dy) {
+    var el = document.createElement('div');
+    el.className = cls || 'ghost-obj';
+    el.style.left = rect.left + 'px';
+    el.style.top = rect.top + 'px';
+    el.style.width = rect.width + 'px';
+    el.style.height = rect.height + 'px';
+    el.style.borderColor = color;
+    el.style.color = color;
+    el.textContent = label;
+    document.body.appendChild(el);
+    setTimeout(function () {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(' + (dy || -10) + 'px) scale(.94)';
+    }, 160);
+    setTimeout(function () { el.remove(); }, 800);
+  }
+
+  function frameCellsOf(frame) {
+    var n = 2;
+    (frame.locals || []).forEach(function (l) { n += valSpan(l.value); });
+    return n;
+  }
+
+  function runAnimations(prev, next, oldRects, prevCursors, nextCursors) {
+    if (prefersReducedMotion()) return;
+    var anims = [];
+
+    function pushFly(fromRect, toRect, label, color) {
+      if (!fromRect || !toRect) return;
+      anims.push({ mode: 'fly', from: fromRect, to: toRect, label: label, color: color });
+    }
+    function pushDetach(fromRect, label, color) {
+      if (!fromRect) return;
+      anims.push({ mode: 'detach', from: fromRect, label: label, color: color });
+    }
+    function elSlot(key) {
+      var el = document.querySelector('#mem [data-slot="' + key + '"]');
+      return el ? el.getBoundingClientRect() : null;
+    }
+    function elObj(id) {
+      var el = document.querySelector('#mem [data-objhead="' + id + '"]');
+      return el ? el.getBoundingClientRect() : null;
+    }
+    function elFrame(idx) {
+      var el = document.querySelector('#mem [data-frame="' + idx + '"]');
+      return el ? el.getBoundingClientRect() : null;
+    }
+    function rectOfSource(src) {
+      if (!src) return null;
+      if (src.slot) return elSlot(src.slot);
+      if (src.objId) return elObj(src.objId);
+      return null;
+    }
+
+    var prevHeap = new Map();
+    prev.heap.forEach(function (o) { prevHeap.set(String(o.id), o); });
+    var nextHeap = new Map();
+    next.heap.forEach(function (o) { nextHeap.set(String(o.id), o); });
+    var created = new Set();
+    nextHeap.forEach(function (o, id) { if (!prevHeap.has(id)) created.add(id); });
+
+    prevHeap.forEach(function (o, id) {
+      if (nextHeap.has(id)) return;
+      var r = oldRects.objs.get(id);
+      if (r) ghostBox(r, o.type + ' #' + id + ' · 回收', objColor(id), 'ghost-obj', -10);
+    });
+
+    // popped stack frame: ghost slides upward (弹栈)
+    if (next.frames.length < prev.frames.length) {
+      var fr = oldRects.frames.get('0');
+      var popped = prev.frames[0];
+      if (fr && popped) {
+        var fc = frameCellsOf(popped);
+        ghostBox(fr, '回收栈帧 ' + popped.method + ' · ' + fc + ' 格 / ' + (fc * CELL) + 'B', '#5b9dff', 'ghost-frame', -18);
+      }
+    }
+
+    function findSource(v, excludeSlot) {
+      if (!v || v.kind === 'null') return null;
+      function match(x) {
+        if (!x || x.kind !== v.kind) return false;
+        if (v.kind === 'ref') return String(x.id) === String(v.id);
+        if (v.kind === 'primitive') return x.type === v.type && x.value === v.value;
+        return false;
+      }
+      for (var fi = 0; fi < next.frames.length; fi++) {
+        var ls = next.frames[fi].locals || [];
+        for (var i = 0; i < ls.length; i++) {
+          var key = 'local-' + fi + '-' + ls[i].name;
+          if (key !== excludeSlot && match(ls[i].value)) return { slot: key };
+        }
+      }
+      for (var hi = 0; hi < next.heap.length; hi++) {
+        var o = next.heap[hi];
+        var fs = o.fields || [];
+        for (var j = 0; j < fs.length; j++) {
+          var fk = 'field-' + o.id + '-' + fs[j].name;
+          if (fk !== excludeSlot && match(fs[j].value)) return { slot: fk };
+        }
+        var es = o.elements || [];
+        for (var k = 0; k < es.length; k++) {
+          var ck = 'cell-' + o.id + '-' + k;
+          if (ck !== excludeSlot && match(es[k])) return { slot: ck };
+        }
+      }
+      if (v.kind === 'ref') return { objId: String(v.id) };
+      return null;
+    }
+
+    // A. a call happened: arguments flow into the new frame pushed below the caller
+    if (next.frames.length > prev.frames.length) {
+      var callee = next.frames[0];
+      var callerPrev = prev.frames[0];
+      (callee.locals || []).forEach(function (l) {
+        var lv = l.value;
+        var tRect = elSlot('local-0-' + l.name);
+        if (!tRect) return;
+        if (lv.kind === 'ref' && created.has(String(lv.id))) {
+          pushFly(elObj(lv.id), tRect, shortVal(lv), objColor(lv.id));
+          return;
+        }
+        if (lv.kind !== 'null') {
+          var srcName = null;
+          (callerPrev.locals || []).forEach(function (cl) {
+            if (srcName) return;
+            if (lv.kind === 'ref' && cl.value.kind === 'ref' && String(cl.value.id) === String(lv.id)) srcName = cl.name;
+            if (lv.kind === 'primitive' && cl.value.kind === 'primitive' && cl.value.type === lv.type && cl.value.value === lv.value) srcName = cl.name;
+          });
+          if (srcName) {
+            pushFly(elSlot('local-1-' + srcName), tRect, shortVal(lv), lv.kind === 'ref' ? objColor(lv.id) : NEUTRAL);
+            return;
+          }
+        }
+        if (lv.kind === 'ref') pushFly(elObj(lv.id), tRect, shortVal(lv), objColor(lv.id));
+        else pushFly(elFrame(1), tRect, shortVal(lv), NEUTRAL);
+      });
+    } else if (next.frames.length === prev.frames.length) {
+      // B. same depth: locals that changed (or just became visible)
+      (next.frames || []).forEach(function (nf, fi) {
+        var pf = prev.frames[fi];
+        if (!pf || pf.method !== nf.method) return;
+        var pmap = {};
+        (pf.locals || []).forEach(function (l) { pmap[l.name] = l.value; });
+        (nf.locals || []).forEach(function (l) {
+          var old = pmap[l.name];
+          if (old && sameVal(old, l.value)) return;
+          var key = 'local-' + fi + '-' + l.name;
+          var tRect = elSlot(key);
+          if (!old) {
+            if (l.value.kind === 'ref') {
+              var nsr = created.has(String(l.value.id)) ? null : rectOfSource(findSource(l.value, key));
+              if (!nsr) nsr = elObj(l.value.id);
+              pushFly(nsr, tRect, shortVal(l.value), objColor(l.value.id));
+            } else if (l.value.kind === 'primitive') {
+              var nsr2 = rectOfSource(findSource(l.value, key));
+              if (nsr2) pushFly(nsr2, tRect, shortVal(l.value), NEUTRAL);
+            }
+            return;
+          }
+          if (l.value.kind === 'null') {
+            pushDetach(oldRects.slots.get(key), shortVal(old), old.kind === 'ref' ? objColor(old.id) : NEUTRAL);
+          } else if (l.value.kind === 'ref') {
+            var sr = created.has(String(l.value.id)) ? null : rectOfSource(findSource(l.value, key));
+            if (!sr) sr = elObj(l.value.id);
+            pushFly(sr, tRect, shortVal(l.value), objColor(l.value.id));
+          } else {
+            var sr2 = rectOfSource(findSource(l.value, key));
+            if (sr2) pushFly(sr2, tRect, shortVal(l.value), NEUTRAL);
+          }
+        });
+      });
+    }
+
+    // C. heap fields and array cells that changed
+    (next.heap || []).forEach(function (o) {
+      var p = prevHeap.get(String(o.id));
+      if (!p) return;
+      if (o.fields && p.fields) {
+        var oldMap = {};
+        p.fields.forEach(function (f) { oldMap[f.name] = f.value; });
+        o.fields.forEach(function (f) {
+          var old = oldMap[f.name];
+          if (!old || sameVal(old, f.value)) return;
+          var key = 'field-' + o.id + '-' + f.name;
+          var tRect = elSlot(key);
+          if (f.value.kind === 'null') {
+            pushDetach(oldRects.slots.get(key), shortVal(old), old.kind === 'ref' ? objColor(old.id) : NEUTRAL);
+          } else if (f.value.kind === 'ref') {
+            var sr = created.has(String(f.value.id)) ? null : rectOfSource(findSource(f.value, key));
+            if (!sr) sr = elObj(f.value.id);
+            pushFly(sr, tRect, shortVal(f.value), objColor(f.value.id));
+          } else {
+            var sr2 = rectOfSource(findSource(f.value, key));
+            if (sr2) pushFly(sr2, tRect, shortVal(f.value), NEUTRAL);
+          }
+        });
+      }
+      if (o.elements && p.elements) {
+        var n = Math.min(o.elements.length, p.elements.length);
+        for (var i = 0; i < n; i++) {
+          var a = p.elements[i], b = o.elements[i];
+          if (sameVal(a, b)) continue;
+          var ck = 'cell-' + o.id + '-' + i;
+          var tc = elSlot(ck);
+          if (b.kind === 'null') {
+            pushDetach(oldRects.slots.get(ck), shortVal(a), a.kind === 'ref' ? objColor(a.id) : NEUTRAL);
+          } else if (b.kind === 'ref') {
+            var sr3 = created.has(String(b.id)) ? null : rectOfSource(findSource(b, ck));
+            if (!sr3) sr3 = elObj(b.id);
+            pushFly(sr3, tc, shortVal(b), objColor(b.id));
+          } else {
+            var sr4 = rectOfSource(findSource(b, ck));
+            if (sr4) pushFly(sr4, tc, shortVal(b), NEUTRAL);
+          }
+        }
+      }
+    });
+
+    // D. cursor (loop index) moving along contiguous array cells
+    if (prevCursors && nextCursors) {
+      nextCursors.forEach(function (c, objId) {
+        var pc = prevCursors.get(objId);
+        if (!pc || pc.index === c.index) return;
+        var fromR = oldRects.slots.get('cell-' + objId + '-' + pc.index);
+        var toEl = document.querySelector('#mem [data-slot="cell-' + objId + '-' + c.index + '"]');
+        if (fromR && toEl) pushFly(fromR, toEl.getBoundingClientRect(), c.label, '#5b9dff');
+      });
+    }
+
+    anims.slice(0, 8).forEach(function (a, i) {
+      setTimeout(function () {
+        if (a.mode === 'fly') flyToken(a.from, a.to, a.label, a.color);
+        else if (a.mode === 'detach') detachToken(a.from, a.label, a.color);
+      }, i * 95);
+    });
+  }
+
+  // ---------------------------------------------------------------- hover highlight
+
+  function setHover(id) {
+    if (state.hoverId === id) return;
+    state.hoverId = id;
+    document.querySelectorAll('#mem .hl').forEach(function (el) { el.classList.remove('hl'); });
+    if (!id) return;
+    document.querySelectorAll('#mem [data-oid="' + id + '"], #mem .chip.ref[data-ref-to="' + id + '"]').forEach(function (el) {
+      el.classList.add('hl');
+    });
+  }
+
+  $('mem').addEventListener('mouseover', function (e) {
+    var chip = e.target.closest('.chip.ref');
+    if (chip) { setHover(chip.getAttribute('data-ref-to')); return; }
+    var blk = e.target.closest('[data-oid]');
+    if (blk) { setHover(blk.getAttribute('data-oid')); return; }
+    setHover(null);
+  });
+  $('mem').addEventListener('mouseleave', function () { setHover(null); });
+
+  // ---------------------------------------------------------------- navigation
+
+  function stopPlay() {
+    if (state.timer) {
+      clearInterval(state.timer);
+      state.timer = null;
+      $('play').textContent = '播放';
+    }
+  }
+
+  function go(i, animate) {
+    if (!state.trace) return;
+    var n = state.trace.steps.length;
+    i = Math.max(0, Math.min(n - 1, i));
+    if (i === state.step) return;
+    var forward = i === state.step + 1;
+    var prevStep = state.step;
+    var prev = state.trace.steps[prevStep];
+    clearFx();
+    if (animate && forward && !prefersReducedMotion()) {
+      var oldRects = captureRects();
+      state.step = i;
+      render();
+      runAnimations(prev, state.trace.steps[i], oldRects,
+        state.cursorByStep[prevStep], state.cursorByStep[i]);
+    } else {
+      state.step = i;
+      render();
+    }
+  }
+
+  $('prev').addEventListener('click', function () { stopPlay(); go(state.step - 1, false); });
+  $('next').addEventListener('click', function () { stopPlay(); go(state.step + 1, true); });
+  $('slider').addEventListener('input', function (e) { stopPlay(); go(Number(e.target.value), false); });
+  $('play').addEventListener('click', function () {
+    if (!state.trace) return;
+    if (state.timer) { stopPlay(); return; }
+    if (state.step >= state.trace.steps.length - 1) {
+      clearFx();
+      state.step = 0;
+      render();
+    }
+    $('play').textContent = '暂停';
+    state.timer = setInterval(function () {
+      if (state.step >= state.trace.steps.length - 1) { stopPlay(); return; }
+      go(state.step + 1, true);
+    }, 1000);
+  });
+  $('linesBtn').addEventListener('click', function () {
+    state.showLines = !state.showLines;
+    $('linesBtn').textContent = '连线：' + (state.showLines ? '开' : '关');
+    $('linesBtn').classList.toggle('on', state.showLines);
+    if (state.showLines) requestAnimationFrame(drawLines);
+    else clearLines();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { stopPlay(); go(state.step - 1, false); }
+    if (e.key === 'ArrowRight') { stopPlay(); go(state.step + 1, true); }
+  });
+  window.addEventListener('resize', function () {
+    if (state.showLines) requestAnimationFrame(drawLines);
+  });
+
+  $('file').addEventListener('change', function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    f.text().then(function (txt) {
+      loadTrace(JSON.parse(txt));
+    }).catch(function (err) {
+      alert('trace.json 解析失败: ' + err.message);
+    });
+  });
+
+  (function boot() {
+    var el = $('trace-data');
+    var embedded = (el ? el.textContent : '').trim();
+    if (embedded && embedded !== 'null' && embedded !== '/*__TRACE_DATA__*/') {
+      try { loadTrace(JSON.parse(embedded)); return; } catch (err) { console.error(err); }
+    }
+    fetch('../out/trace.json', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); })
+      .then(loadTrace)
+      .catch(function () {
+        $('mem').hidden = true;
+        $('empty').hidden = false;
+      });
+  })();
+})();
+</script>
+</body>
+</html>
