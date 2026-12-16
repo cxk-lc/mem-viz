@@ -18,6 +18,19 @@ async function test(){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
 
+    await page.goto(base+'/');
+    await page.focus('#filters [data-lang="1"]');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.getAttribute('#filters :focus','aria-pressed'),'true');
+    await page.click('button[data-theme=hardware]');
+    const chip=await page.locator('#art svg').elementHandle();
+    await page.click('#next');
+    assert(await chip.evaluate(svg=>svg.isConnected));
+    assert.equal(await page.getAttribute('#art .current','data-chip'),'3');
+    await page.click('button[data-theme=lab]');
+    assert.equal(await page.getAttribute('#art .current','data-chip'),'3');
+    console.log('OK: homepage keeps filter focus and reuses artwork during playback');
+
     await page.goto(pathToFileURL(resolve(__dirname,'../out/preview.html')).href);
     await page.click('#next');
     assert.equal(await page.textContent('#step'),'2');
@@ -50,6 +63,18 @@ async function test(){
     await page.click('#next');
     await page.click('#prev');
     assert.equal(await wires.count(),3);
+    const stable=await cell(head).elementHandle();
+    await page.click('#next');
+    assert(await stable.evaluate(node=>node.isConnected));
+    await page.click('#prev');
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForSelector('#codebox',{state:'hidden'});
+    assert.equal(await page.locator('#bytes .cell').count(),96);
+    await page.click('#foldCode');
+    assert.equal(await page.getAttribute('#foldCode','aria-expanded'),'true');
+    assert.equal(await page.textContent('#step'),String(index+1));
+    await page.setViewportSize({width:1280,height:900});
+    await page.waitForFunction(()=>document.querySelectorAll('#bytes .cell').length===192);
     await page.uncheck('#showWires');
     assert.equal(await page.locator('#wires .wire:visible').count(),0);
     assert.deepEqual(errors,[]);
@@ -91,6 +116,16 @@ async function test(){
     });
     await page.goto(base+'/ide.html');
     await page.waitForFunction(()=>!document.querySelector('#run').disabled);
+    await page.fill('#code','a = 1\nb = 2');
+    const unchanged=await page.locator('#highlight .ln').first().elementHandle();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('0');
+    assert(await unchanged.evaluate(node=>node.isConnected));
+    assert.equal(await page.locator('#highlight .ln').last().textContent(),'b = 20');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    assert(!(await page.locator('#code').evaluate(el=>el.matches(':focus'))));
+    console.log('OK: incremental line highlighting and keyboard exit');
     await page.fill('#code','x = 1');
     await Promise.all([page.waitForRequest('**/api/run'),page.click('#run')]);
     assert(await page.isDisabled('#example'));

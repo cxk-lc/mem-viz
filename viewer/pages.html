@@ -295,7 +295,7 @@
     <button id="prev" title="上一步 (←)">◀</button>
     <span class="step-label" id="stepLabel">– / –</span>
     <button id="next" title="下一步 (→)">▶</button>
-    <input type="range" id="slider" min="0" max="0" value="0">
+    <input aria-label="执行步骤" type="range" id="slider" min="0" max="0" value="0">
     <button id="play" title="自动播放">播放</button>
     <button id="linesBtn" title="显示 / 隐藏常驻引用连线">连线：关</button>
   </div>
@@ -432,7 +432,7 @@
   function mountZones(meta) {
     state.regions = normalizeRegions(meta);
     var mem = $('mem');
-    mem.innerHTML = '';
+    mem.replaceChildren();
 
     // The address space is one linear array. Its size follows the peak slot count,
     // with room for the fixed code/data segments and the gap between heap and stack.
@@ -1316,7 +1316,7 @@
 
   function clearLines() {
     var svg = $('edges');
-    if (svg) svg.innerHTML = '';
+    if (svg) svg.replaceChildren();
   }
 
   function drawLines() {
@@ -1365,7 +1365,7 @@
   function clearFx() {
     document.querySelectorAll('.fly-token, .ghost-obj, .ghost-frame').forEach(function (el) { el.remove(); });
     var svg = $('fx-layer');
-    if (svg) svg.innerHTML = '';
+    if (svg) svg.replaceChildren();
   }
 
   function captureRects() {

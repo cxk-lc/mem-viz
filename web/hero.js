@@ -71,18 +71,18 @@ const art = {
 </path>
 <path d="M55 287 496 87 603 137 162 337Z" fill="#deebff" stroke="#88aaf7" stroke-width="1.5">
 </path>
-<g transform="translate(495 180)">
-<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="{{c3.line}}" stroke-width="1.6" stroke-dasharray="4 4">
+<g data-chip="3" transform="translate(495 180)">
+<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="var(--line)" stroke-width="1.6" stroke-dasharray="4 4">
 </path>
-<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="{{c3.base}}" stroke="{{c3.line}}" stroke-dasharray="4 4">
+<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="var(--base)" stroke="var(--line)" stroke-dasharray="4 4">
 </path>
-<g transform="translate(0 {{c3.lift}})">
-<g stroke="{{c3.edge}}" stroke-width="1.2" stroke-linejoin="round">
-<path d="m0 0 -100 -45v-79L0 -79z" fill="{{c3.left}}">
+<g class="block">
+<g stroke="var(--edge)" stroke-width="1.2" stroke-linejoin="round">
+<path d="m0 0 -100 -45v-79L0 -79z" fill="var(--left)">
 </path>
-<path d="m0 0 103 -47v-79L0 -79z" fill="{{c3.right}}">
+<path d="m0 0 103 -47v-79L0 -79z" fill="var(--right)">
 </path>
-<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="{{c3.top}}">
+<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="var(--top)">
 </path>
 </g>
 <path d="M-99 -123 0 -78 102 -125M0 -78V-2" stroke="white" stroke-width="1.5" opacity=".75" fill="none">
@@ -91,20 +91,20 @@ const art = {
 </path>
 <text transform="matrix(1 -.456 0 1 51 -51)" font-family="Consolas,monospace" font-weight="bold" font-size="37" text-anchor="middle" fill="white">18</text>
 </g>
-<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="{{c3.label}}">[3]</text>
+<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="var(--label)">[3]</text>
 </g>
-<g transform="translate(384 230)">
-<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="{{c2.line}}" stroke-width="1.6" stroke-dasharray="4 4">
+<g data-chip="2" transform="translate(384 230)">
+<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="var(--line)" stroke-width="1.6" stroke-dasharray="4 4">
 </path>
-<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="{{c2.base}}" stroke="{{c2.line}}" stroke-dasharray="4 4">
+<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="var(--base)" stroke="var(--line)" stroke-dasharray="4 4">
 </path>
-<g transform="translate(0 {{c2.lift}})">
-<g stroke="{{c2.edge}}" stroke-width="1.2" stroke-linejoin="round">
-<path d="m0 0 -100 -45v-79L0 -79z" fill="{{c2.left}}">
+<g class="block">
+<g stroke="var(--edge)" stroke-width="1.2" stroke-linejoin="round">
+<path d="m0 0 -100 -45v-79L0 -79z" fill="var(--left)">
 </path>
-<path d="m0 0 103 -47v-79L0 -79z" fill="{{c2.right}}">
+<path d="m0 0 103 -47v-79L0 -79z" fill="var(--right)">
 </path>
-<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="{{c2.top}}">
+<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="var(--top)">
 </path>
 </g>
 <path d="M-99 -123 0 -78 102 -125M0 -78V-2" stroke="white" stroke-width="1.5" opacity=".75" fill="none">
@@ -113,20 +113,20 @@ const art = {
 </path>
 <text transform="matrix(1 -.456 0 1 51 -51)" font-family="Consolas,monospace" font-weight="bold" font-size="37" text-anchor="middle" fill="white">30</text>
 </g>
-<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="{{c2.label}}">[2]</text>
+<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="var(--label)">[2]</text>
 </g>
-<g transform="translate(273 280)">
-<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="{{c1.line}}" stroke-width="1.6" stroke-dasharray="4 4">
+<g data-chip="1" transform="translate(273 280)">
+<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="var(--line)" stroke-width="1.6" stroke-dasharray="4 4">
 </path>
-<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="{{c1.base}}" stroke="{{c1.line}}" stroke-dasharray="4 4">
+<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="var(--base)" stroke="var(--line)" stroke-dasharray="4 4">
 </path>
-<g transform="translate(0 {{c1.lift}})">
-<g stroke="{{c1.edge}}" stroke-width="1.2" stroke-linejoin="round">
-<path d="m0 0 -100 -45v-79L0 -79z" fill="{{c1.left}}">
+<g class="block">
+<g stroke="var(--edge)" stroke-width="1.2" stroke-linejoin="round">
+<path d="m0 0 -100 -45v-79L0 -79z" fill="var(--left)">
 </path>
-<path d="m0 0 103 -47v-79L0 -79z" fill="{{c1.right}}">
+<path d="m0 0 103 -47v-79L0 -79z" fill="var(--right)">
 </path>
-<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="{{c1.top}}">
+<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="var(--top)">
 </path>
 </g>
 <path d="M-99 -123 0 -78 102 -125M0 -78V-2" stroke="white" stroke-width="1.5" opacity=".75" fill="none">
@@ -135,20 +135,20 @@ const art = {
 </path>
 <text transform="matrix(1 -.456 0 1 51 -51)" font-family="Consolas,monospace" font-weight="bold" font-size="37" text-anchor="middle" fill="white">7</text>
 </g>
-<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="{{c1.label}}">[1]</text>
+<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="var(--label)">[1]</text>
 </g>
-<g transform="translate(162 330)">
-<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="{{c0.line}}" stroke-width="1.6" stroke-dasharray="4 4">
+<g data-chip="0" transform="translate(162 330)">
+<path d="M0 0v-56M103 -47v-56M-100 -45v-56" stroke="var(--line)" stroke-width="1.6" stroke-dasharray="4 4">
 </path>
-<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="{{c0.base}}" stroke="{{c0.line}}" stroke-dasharray="4 4">
+<path d="M0 0 103 -47 3 -92 -100 -45Z" fill="var(--base)" stroke="var(--line)" stroke-dasharray="4 4">
 </path>
-<g transform="translate(0 {{c0.lift}})">
-<g stroke="{{c0.edge}}" stroke-width="1.2" stroke-linejoin="round">
-<path d="m0 0 -100 -45v-79L0 -79z" fill="{{c0.left}}">
+<g class="block">
+<g stroke="var(--edge)" stroke-width="1.2" stroke-linejoin="round">
+<path d="m0 0 -100 -45v-79L0 -79z" fill="var(--left)">
 </path>
-<path d="m0 0 103 -47v-79L0 -79z" fill="{{c0.right}}">
+<path d="m0 0 103 -47v-79L0 -79z" fill="var(--right)">
 </path>
-<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="{{c0.top}}">
+<path d="m0 -79 -100 -45 103 -47 100 45Z" fill="var(--top)">
 </path>
 </g>
 <path d="M-99 -123 0 -78 102 -125M0 -78V-2" stroke="white" stroke-width="1.5" opacity=".75" fill="none">
@@ -157,16 +157,16 @@ const art = {
 </path>
 <text transform="matrix(1 -.456 0 1 51 -51)" font-family="Consolas,monospace" font-weight="bold" font-size="37" text-anchor="middle" fill="white">12</text>
 </g>
-<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="{{c0.label}}">[0]</text>
+<text x="67" y="15" text-anchor="middle" font-size="16" font-family="Consolas,monospace" fill="var(--label)">[0]</text>
 </g>
-<g transform="translate({{cx}} {{cy}})">
+<g class="cursor">
 <path d="M0 0h-40l-29 -16h-49" stroke="#e25b13" stroke-width="1.8" fill="none">
 </path>
 <circle r="5" fill="#ff6c22" stroke="white" stroke-width="2">
 </circle>
 <rect x="-159" y="-36" width="84" height="39" rx="9" fill="#ff7026">
 </rect>
-<text x="-117" y="-10" fill="#211b1b" font-size="19" font-weight="bold" font-family="Consolas,monospace" text-anchor="middle">i = {{i}}</text>
+<text x="-117" y="-10" fill="#211b1b" font-size="19" font-weight="bold" font-family="Consolas,monospace" text-anchor="middle">i = 2</text>
 </g>
 <g transform="translate(490 302)">
 <path d="M-56 3h28l21 -26h59" stroke="#99afe1" stroke-width="1.5" fill="none">
@@ -912,7 +912,7 @@ const art = {
 </rect>
 <rect x="412" y="10" width="1" height="14" fill="#ebf2de">
 </rect>
-<g transform="translate(26 33)">
+<g data-chip="0" transform="translate(26 33)">
 <rect x="7" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
 </rect>
 <rect x="14.6" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
@@ -949,7 +949,7 @@ const art = {
 </rect>
 <rect x="-1" y="2" width="132" height="129" rx="5" fill="#0c1017">
 </rect>
-<rect x="-1" y="-4" width="132" height="130" rx="5" fill="{{c0.rim}}">
+<rect x="-1" y="-4" width="132" height="130" rx="5" fill="var(--rim)">
 </rect>
 <rect x="1" y="-2" width="128" height="125" rx="4" fill="url(#case)">
 </rect>
@@ -958,13 +958,13 @@ const art = {
 <circle cx="12" cy="10" r="4" fill="#0e151d" stroke="#657484" stroke-width=".65">
 </circle>
 <text x="65" y="24" font-family="Consolas,monospace" font-size="13" text-anchor="middle" fill="#b9c4cc" letter-spacing="1.4">MV · 00</text>
-<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c0.glow}}" opacity=".55" filter="url(#light)">12</text>
-<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c0.digit}}">12</text>
+<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--glow)" opacity=".55" filter="url(#light)">12</text>
+<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--digit)">12</text>
 <rect x="18" y="101" width="94" height="8" rx="3" fill="#10141b" stroke="#414851" stroke-width=".7">
 </rect>
-<rect x="20" y="103" width="90" height="4" fill="{{c0.glow}}" rx="2">
+<rect x="20" y="103" width="90" height="4" fill="var(--glow)" rx="2">
 </rect>
-<rect x="18" y="101" width="94" height="8" fill="{{c0.glow}}" rx="3" opacity=".55" filter="url(#light)">
+<rect x="18" y="101" width="94" height="8" fill="var(--glow)" rx="3" opacity=".55" filter="url(#light)">
 </rect>
 <g transform="translate(4 143)">
 <rect width="10" height="6" rx="1" fill="url(#metal)">
@@ -1004,7 +1004,7 @@ const art = {
 </g>
 <text x="101" y="151" fill="white" font-size="13" font-family="Consolas,monospace">[0]</text>
 </g>
-<g transform="translate(170 33)">
+<g data-chip="1" transform="translate(170 33)">
 <rect x="7" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
 </rect>
 <rect x="14.6" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
@@ -1041,7 +1041,7 @@ const art = {
 </rect>
 <rect x="-1" y="2" width="132" height="129" rx="5" fill="#0c1017">
 </rect>
-<rect x="-1" y="-4" width="132" height="130" rx="5" fill="{{c1.rim}}">
+<rect x="-1" y="-4" width="132" height="130" rx="5" fill="var(--rim)">
 </rect>
 <rect x="1" y="-2" width="128" height="125" rx="4" fill="url(#case)">
 </rect>
@@ -1050,13 +1050,13 @@ const art = {
 <circle cx="12" cy="10" r="4" fill="#0e151d" stroke="#657484" stroke-width=".65">
 </circle>
 <text x="65" y="24" font-family="Consolas,monospace" font-size="13" text-anchor="middle" fill="#b9c4cc" letter-spacing="1.4">MV · 01</text>
-<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c1.glow}}" opacity=".55" filter="url(#light)">7</text>
-<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c1.digit}}">7</text>
+<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--glow)" opacity=".55" filter="url(#light)">7</text>
+<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--digit)">7</text>
 <rect x="18" y="101" width="94" height="8" rx="3" fill="#10141b" stroke="#414851" stroke-width=".7">
 </rect>
-<rect x="20" y="103" width="90" height="4" fill="{{c1.glow}}" rx="2">
+<rect x="20" y="103" width="90" height="4" fill="var(--glow)" rx="2">
 </rect>
-<rect x="18" y="101" width="94" height="8" fill="{{c1.glow}}" rx="3" opacity=".55" filter="url(#light)">
+<rect x="18" y="101" width="94" height="8" fill="var(--glow)" rx="3" opacity=".55" filter="url(#light)">
 </rect>
 <g transform="translate(4 143)">
 <rect width="10" height="6" rx="1" fill="url(#metal)">
@@ -1096,7 +1096,7 @@ const art = {
 </g>
 <text x="101" y="151" fill="white" font-size="13" font-family="Consolas,monospace">[1]</text>
 </g>
-<g transform="translate(314 33)">
+<g data-chip="2" transform="translate(314 33)">
 <rect x="7" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
 </rect>
 <rect x="14.6" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
@@ -1133,7 +1133,7 @@ const art = {
 </rect>
 <rect x="-1" y="2" width="132" height="129" rx="5" fill="#0c1017">
 </rect>
-<rect x="-1" y="-4" width="132" height="130" rx="5" fill="{{c2.rim}}">
+<rect x="-1" y="-4" width="132" height="130" rx="5" fill="var(--rim)">
 </rect>
 <rect x="1" y="-2" width="128" height="125" rx="4" fill="url(#case)">
 </rect>
@@ -1142,13 +1142,13 @@ const art = {
 <circle cx="12" cy="10" r="4" fill="#0e151d" stroke="#657484" stroke-width=".65">
 </circle>
 <text x="65" y="24" font-family="Consolas,monospace" font-size="13" text-anchor="middle" fill="#b9c4cc" letter-spacing="1.4">MV · 02</text>
-<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c2.glow}}" opacity=".55" filter="url(#light)">30</text>
-<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c2.digit}}">30</text>
+<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--glow)" opacity=".55" filter="url(#light)">30</text>
+<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--digit)">30</text>
 <rect x="18" y="101" width="94" height="8" rx="3" fill="#10141b" stroke="#414851" stroke-width=".7">
 </rect>
-<rect x="20" y="103" width="90" height="4" fill="{{c2.glow}}" rx="2">
+<rect x="20" y="103" width="90" height="4" fill="var(--glow)" rx="2">
 </rect>
-<rect x="18" y="101" width="94" height="8" fill="{{c2.glow}}" rx="3" opacity=".55" filter="url(#light)">
+<rect x="18" y="101" width="94" height="8" fill="var(--glow)" rx="3" opacity=".55" filter="url(#light)">
 </rect>
 <g transform="translate(4 143)">
 <rect width="10" height="6" rx="1" fill="url(#metal)">
@@ -1188,7 +1188,7 @@ const art = {
 </g>
 <text x="101" y="151" fill="white" font-size="13" font-family="Consolas,monospace">[2]</text>
 </g>
-<g transform="translate(458 33)">
+<g data-chip="3" transform="translate(458 33)">
 <rect x="7" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
 </rect>
 <rect x="14.6" y="-3" width="4.5" height="139" rx="1" fill="url(#metal)">
@@ -1225,7 +1225,7 @@ const art = {
 </rect>
 <rect x="-1" y="2" width="132" height="129" rx="5" fill="#0c1017">
 </rect>
-<rect x="-1" y="-4" width="132" height="130" rx="5" fill="{{c3.rim}}">
+<rect x="-1" y="-4" width="132" height="130" rx="5" fill="var(--rim)">
 </rect>
 <rect x="1" y="-2" width="128" height="125" rx="4" fill="url(#case)">
 </rect>
@@ -1234,13 +1234,13 @@ const art = {
 <circle cx="12" cy="10" r="4" fill="#0e151d" stroke="#657484" stroke-width=".65">
 </circle>
 <text x="65" y="24" font-family="Consolas,monospace" font-size="13" text-anchor="middle" fill="#b9c4cc" letter-spacing="1.4">MV · 03</text>
-<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c3.glow}}" opacity=".55" filter="url(#light)">18</text>
-<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="{{c3.digit}}">18</text>
+<text x="65" y="82" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--glow)" opacity=".55" filter="url(#light)">18</text>
+<text x="65" y="81" font-family="Consolas,monospace" font-size="54" text-anchor="middle" font-weight="bold" fill="var(--digit)">18</text>
 <rect x="18" y="101" width="94" height="8" rx="3" fill="#10141b" stroke="#414851" stroke-width=".7">
 </rect>
-<rect x="20" y="103" width="90" height="4" fill="{{c3.glow}}" rx="2">
+<rect x="20" y="103" width="90" height="4" fill="var(--glow)" rx="2">
 </rect>
-<rect x="18" y="101" width="94" height="8" fill="{{c3.glow}}" rx="3" opacity=".55" filter="url(#light)">
+<rect x="18" y="101" width="94" height="8" fill="var(--glow)" rx="3" opacity=".55" filter="url(#light)">
 </rect>
 <g transform="translate(4 143)">
 <rect width="10" height="6" rx="1" fill="url(#metal)">

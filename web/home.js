@@ -29,11 +29,13 @@ const filters=['全部','Python','Java','C','JavaScript'];
 const tags=['all','python','java','c','js'];
 const colors=['','#2259ed','#f36c2e','#098876','#c98613'];
 let expanded=false;
+$('filters').innerHTML=filters.map((f,i)=>`<button data-lang="${i}" aria-controls="cards">${f}</button>`).join('');
 function show() {
   const lang=Math.max(0,tags.indexOf(location.hash.split('lang=')[1]));
   const list=items.filter(([name])=>!lang||name===filters[lang]);
   $('count').textContent=list.length+' 个示例';
-  $('filters').innerHTML=filters.map((f,i)=>`<button aria-pressed="${i===lang}" data-lang="${i}">${f}</button>`).join('');
+  for(const button of $('filters').children)
+    button.setAttribute('aria-pressed',Number(button.dataset.lang)===lang);
   $('cards').innerHTML=list.slice(0,expanded||lang?list.length:4).map(([name,slug,title,desc,steps,artId])=>`
     <a class="card" href="${previewBase}preview${slug?'-'+slug:''}.html">
       <div class="bar">${illustrations[artId]}${icon('ext',21)}</div>
@@ -41,6 +43,7 @@ function show() {
       <small><i style="background:${colors[filters.indexOf(name)]}"></i>${name}　/　${steps} 步</small>
     </a>`).join('');
   $('more').hidden=!!lang;
+  $('more').setAttribute('aria-expanded',String(expanded));
   $('more').innerHTML=(expanded?'收起示例':'查看全部 '+items.length+' 个示例')+icon('down');
 }
 $('filters').onclick=e=>{
@@ -58,31 +61,39 @@ const data=[12,7,30,18];
 let at=2, timer=null;
 $('transport').innerHTML=`<div class="row keys">
  <button id="prev" class="icon" aria-label="上一个元素">${icon('prev')}</button>
- <button id="play" class="icon primary" aria-label="播放或暂停">${icon('play')}</button>
+ <button id="play" class="icon primary" aria-label="播放列表遍历">${icon('play')}</button>
  <button id="next" class="icon" aria-label="下一个元素">${icon('next')}</button></div>
  <b id="reading"></b><div id="bars"></div><span id="counter"></span>`;
+$('bars').replaceChildren(...data.map(()=>document.createElement('i')));
 function paint(){
-  const values={i:at,cx:165+111*at,cy:154-50*at};
-  data.forEach((v,i)=>{
-    const current=i===at,p=current?'o':'';
-    const attrs={top:'url(#'+p+'top)',left:'url(#'+p+'left)',right:'url(#'+p+'right)',
-      base:current?'#ffebd3':'#d4e6ff',line:current?'#f87937':'#9bbdff',edge:current?'#ff7d27':'#689dff',
-      lift:current?-52:0,label:current?'#ae400c':'#526487',rim:current?'url(#picked)':'url(#bevel)',
-      glow:current?'#ff9328':'#4b93ff',digit:current?'#ffc06c':'#d2e9ff'};
-    for(const [k,val] of Object.entries(attrs))values['c'+i+'.'+k]=val;
-  });
-  $('art').innerHTML=art[document.documentElement.dataset.theme].replace(/{{([\w.]+)}}/g,(_,key)=>values[key]);
+  for(const chip of $('art').querySelectorAll('[data-chip]'))
+    chip.classList.toggle('current',Number(chip.dataset.chip)===at);
+  const cursor=$('art').querySelector('.cursor');
+  if(cursor){
+    cursor.setAttribute('transform',`translate(${165+111*at} ${154-50*at})`);
+    cursor.querySelector('text').textContent='i = '+at;
+  }
   $('reading').textContent='data['+at+'] = '+data[at];
-  $('bars').innerHTML=data.map((_,i)=>'<i class="'+(i===at?'here':i<at?'past':'')+'"></i>').join('');
+  Array.from($('bars').children).forEach((bar,i)=>bar.className=i===at?'here':i<at?'past':'');
   $('counter').textContent=(at+1)+' / '+data.length;
 }
 function advance(n){at=(at+n+data.length)%data.length;paint()}
-function pause(){clearInterval(timer);timer=null;$('play').innerHTML=icon('play')}
+function pause(){
+  clearInterval(timer);
+  timer=null;
+  $('play').innerHTML=icon('play');
+  $('play').setAttribute('aria-label','播放列表遍历');
+}
 $('prev').onclick=()=>{pause();advance(-1)};
 $('next').onclick=()=>{pause();advance(1)};
 $('play').onclick=()=>{
   if(timer)return pause();
   timer=setInterval(()=>advance(1),1100);
   $('play').innerHTML=icon('pause');
+  $('play').setAttribute('aria-label','暂停列表遍历');
 };
-mountTheme(paint);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)pause()});
+mountTheme(theme=>{
+  $('art').innerHTML=art[theme];
+  paint();
+});

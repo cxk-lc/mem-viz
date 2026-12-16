@@ -22,6 +22,7 @@ $('app').innerHTML=`
 <main class="work">
   <aside class="source">
     <div class="bar panelHead"><b>${icon('code',20)}<span id="filename"></span></b>
+      <button id="foldCode" aria-expanded="true" aria-controls="codebox">收起源码</button>
       <details id="options"><summary title="更多操作" aria-label="更多操作">${icon('more')}</summary>
       <div class="menu"><button id="copy">复制源码</button><button id="save">下载追踪文件</button>
       <a id="download" download="MemViz.html" hidden>下载独立回放网页</a>
@@ -45,7 +46,7 @@ $('app').innerHTML=`
         </div>
       </div>
     </div>
-    <div class="surface" id="surface"><div class="board">
+    <div class="surface" id="surface" role="region" aria-label="内存地址和分配" tabindex="0"><div class="board">
       <div class="bar legend"><div id="stats"></div><span class="writeKey">本步写入</span></div>
       <div class="bezel"><i></i><i></i><i></i><i></i><div class="pcb">
         <div class="map"><span class="addr">地址</span><div id="columns"></div><div id="rows"></div>
@@ -79,12 +80,22 @@ $('app').innerHTML=`
 <footer class="timeline">
   <div class="row keys">${btn('first','first','回到开头 (Home)')}${btn('prev','prev','上一步 (←)')}${btn('play','play','播放或暂停 (空格)','primary')}${btn('next','next','下一步 (→)')}</div>
   <i class="divider"></i><span class="step">第 <b id="step">0</b> / <span id="total">0</span> 步</span>
-  <div class="track"><div id="ticks"></div><input id="slider" type="range" min="0" max="0" value="0" aria-label="执行步骤"></div>
+  <div class="track"><div id="ticks" aria-hidden="true"></div><input id="slider" type="range" min="0" max="0" value="0" aria-label="执行步骤"></div>
   <select id="rate" aria-label="播放速度">${[.5,1,1.5,2,4].map(x=>`<option ${x===1?'selected':''} value="${x}">${x.toFixed(1)}×</option>`).join('')}</select>
 </footer>
 <div role="status" id="toast" hidden></div>`;
 mountTheme();
 const code=$('code');
+const stacked=matchMedia('(max-width:860px)');
+function foldCode(collapse) {
+  $('codebox').hidden=collapse;
+  $('codebox').parentElement.classList.toggle('folded',collapse);
+  $('foldCode').setAttribute('aria-expanded',String(!collapse));
+  $('foldCode').textContent=collapse?'展开源码':'收起源码';
+  if(!collapse)markLine();
+}
+$('foldCode').onclick=()=>foldCode(!$('codebox').hidden);
+stacked.onchange=()=>foldCode(stacked.matches && !ide);
 const hex=Memory.address;
 const range=(start,n)=>hex(start)+(n>1?'–'+hex(start+n-1):'');
 const numSteps=()=>state.model?.states.length||0;
@@ -121,8 +132,24 @@ function syntax(line) {
 function syncCode() {
   $('highlight').style.transform='translate('+-code.scrollLeft+'px,'+-code.scrollTop+'px)';
 }
+let previousLines=[];
 function highlight(){
-  $('highlight').innerHTML=code.value.split('\n').map((s,i)=>`<div class="ln" data-n="${i+1}">${syntax(s)||'&#8203;'}</div>`).join('');
+  const next=code.value.split('\n');
+  const pre=$('highlight');
+  // Reuse line elements so a keystroke doesn't tokenize the entire source.
+  for(let i=0;i<next.length;i++){
+    if(next[i]===previousLines[i])continue;
+    let line=pre.children[i];
+    if(!line){
+      line=document.createElement('div');
+      line.className='ln';
+      line.dataset.n=i+1;
+      pre.append(line);
+    }
+    line.innerHTML=syntax(next[i])||'&#8203;';
+  }
+  while(pre.childElementCount>next.length)pre.lastElementChild.remove();
+  previousLines=next;
   syncCode();
 }
 function markLine(errorLine=0) {
@@ -134,7 +161,7 @@ function markLine(errorLine=0) {
   const line=lines[at-1];
   if(line) {
     line.classList.add(errorLine?'invalid':'active');
-    if(line.offsetTop<code.scrollTop || line.offsetTop+line.offsetHeight>code.scrollTop+code.clientHeight)
+    if(!$('codebox').hidden && (line.offsetTop<code.scrollTop || line.offsetTop+line.offsetHeight>code.scrollTop+code.clientHeight))
       code.scrollTop=line.offsetTop-code.clientHeight/2;
   }
   if(!ide)$('line').textContent=at?'下一行 '+at:'';
@@ -150,6 +177,7 @@ function controls(){
   $('total').textContent=n;
   $('slider').max=Math.max(0,n-1);
   $('slider').value=state.index;
+  $('slider').setAttribute('aria-valuetext',n?'第 '+(state.index+1)+' 步，共 '+n+' 步':'尚未运行');
   $('ticks').parentElement.style.setProperty('--progress',(n>1?100*state.index/(n-1):0)+'%');
   $('share').disabled=!state.link;
   $('download').hidden=!state.link;
@@ -158,15 +186,18 @@ function controls(){
   $('range').disabled=!n;
 }
 function pause(){
+  if(!state.timer)return;
   clearInterval(state.timer);
   state.timer=null;
   $('play').innerHTML=icon('play');
+  $('play').setAttribute('aria-label','播放 (空格)');
 }
 function play(){
   if(!current())return;
   pause();
   if(state.index===numSteps()-1)seek(0);
   $('play').innerHTML=icon('pause');
+  $('play').setAttribute('aria-label','暂停 (空格)');
   state.timer=setInterval(()=>{
     seek(state.index+1);
     if(state.index>=numSteps()-1)pause();
@@ -187,7 +218,14 @@ $('prev').onclick=()=>seek(state.index-1,true);
 $('next').onclick=()=>seek(state.index+1,true);
 $('slider').oninput=e=>seek(Number(e.target.value),true);
 $('rate').onchange=e=>{state.rate=Number(e.target.value);if(state.timer)play()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 document.addEventListener('keydown',e=>{
+  if(e.isComposing || e.defaultPrevented)return;
+  if(e.key==='Escape' && $('options').open){
+    $('options').open=false;
+    $('options').querySelector('summary').focus();
+    return;
+  }
   if(ide&&(e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();$('run').click();return}
   if(e.target.matches('textarea,select,input')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key===' ' && e.target.matches('button,a,summary'))return;
@@ -199,7 +237,11 @@ document.addEventListener('keydown',e=>{
 // Render at most twelve rows. Absolute offsets stay stable as the visible window moves.
 const narrow=matchMedia('(max-width:590px)');
 narrow.onchange=()=>{state.offset=null;render()};
-window.addEventListener('resize',()=>markLine());
+let resizeFrame;
+window.addEventListener('resize',()=>{
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame=requestAnimationFrame(()=>markLine());
+});
 const colors={stack:'栈',heap:'堆',data:'静态区',free:'空闲'};
 const shade=(part)=>{
   if(!part)return 'free';
@@ -212,9 +254,19 @@ const addressRow=i=>'<span>'+hex(i)+'</span>';
 function chosen(){
   return current()?.lookup.get(state.selected)||current()?.focus;
 }
+// Only for generated markup whose structure belongs to the renderer. Never
+// compare against innerHTML: that serializes every cell on every seek.
+const rendered=new WeakMap();
+function updateMarkup(element,markup){
+  if(rendered.get(element)===markup)return;
+  if(markup)element.innerHTML=markup;
+  else element.replaceChildren();
+  rendered.set(element,markup);
+}
 function drawGrid(s){
   const columns=narrow.matches?8:16, W=columns*12;
-  $('columns').innerHTML=Array.from({length:columns},(_,i)=>'<span>+'+i.toString(16).toUpperCase()+'</span>').join('');
+  if($('columns').childElementCount!==columns)
+    $('columns').innerHTML=Array.from({length:columns},(_,i)=>'<span>+'+i.toString(16).toUpperCase()+'</span>').join('');
   const model=state.model,cap=model.capacity,focus=chosen();
   const origin=state.offset ?? Math.min(cap-W,Math.floor((focus?.start||0)/W)*W);
   const high=origin+W;
@@ -222,32 +274,36 @@ function drawGrid(s){
   $('windowControls').hidden=cap<=W;
   if(cap>W) {
     const select=$('window');
-    const offsets=Array.from({length:windowCount},(_,i)=>Math.min(i*W,cap-W));
-    select.innerHTML=offsets.map(o=>`<option value="${o}">${range(o,W)}</option>`).join('');
+    if(select.dataset.layout!==cap+'-'+W){
+      select.dataset.layout=cap+'-'+W;
+      const offsets=Array.from({length:windowCount},(_,i)=>Math.min(i*W,cap-W));
+      select.innerHTML=offsets.map(o=>`<option value="${o}">${range(o,W)}</option>`).join('');
+    }
     select.value=origin;
     $('lower').disabled=!origin;
     $('higher').disabled=high===cap;
     $('follow').classList.toggle('accent',state.offset==null);
   }
-  $('rows').innerHTML=Array.from({length:12},(_,i)=>addressRow(origin+columns*i)).join('');
+  updateMarkup($('rows'),Array.from({length:12},(_,i)=>addressRow(origin+columns*i)).join(''));
   const visible=Array(W).fill(null);
   for(const part of s.parts){
     if(part.start>=high)break;
     if(part.end>origin)visible.fill(part,Math.max(0,part.start-origin),Math.min(W,part.end-origin));
   }
-  const html=[];
+  const html=Array(12).fill('');
+  const routes=[columns,origin];
   let i=0;
   while(i<W){
     const p=visible[i],start=origin+i;
     let end=i+1;
     while(end<W&&end%columns&&visible[end]===p)end++;
-    const width=end-i,bytes=[];
+    const width=end-i,bytes=[],name=esc(p?label(p):'空闲');
     for(let j=i;j<end;j++){
       const k=p?origin+j-p.start:0;
       const value=p?.bytes?.[k];
       const changed=p?.hot && value!=null && p.previous && value!==p.previous[k];
       const raw=value==null?(p?'··':''):Memory.byte(value);
-      bytes.push(`<span class="cell${state.mode==='bytes'&&changed?' modified':''}" title="${hex(origin+j)} · ${esc(p?label(p):'空闲')} ${raw}">${state.mode==='bytes'?raw:''}</span>`);
+      bytes.push(`<span class="cell${state.mode==='bytes'&&changed?' modified':''}" title="${hex(origin+j)} · ${name} ${raw}">${state.mode==='bytes'?raw:''}</span>`);
     }
     let caption='';
     if(p && state.mode!=='bytes'){
@@ -256,20 +312,30 @@ function drawGrid(s){
       if(state.mode==='names' && p.head && start>p.start)caption='↳ '+p.block.name;
       if(width<=2 && p.value)caption=state.mode==='address'?width+'B':Memory.pretty(p.value);
     }
-    const selected=p&&p.key===state.selected;
-    const cls=shade(p)+(p?.hot?' hot':'')+(selected?' selected':'');
-    html.push(`<button class="chunk ${cls}" data-offset="${start}" aria-label="${esc(p?describe(p):'空闲 '+range(start,width))}" style="grid-column:span ${width}">
-      ${bytes.join('')}${caption?'<b>'+esc(caption)+'</b>':''}</button>`);
+    const cls=shade(p)+(p?.hot?' hot':'');
+    // A value change in byte mode doesn't move any ports or caption obstacles.
+    routes.push(start,width,caption,p?.target,p?.head && p.block.id);
+    html[Math.floor(i/columns)]+=`<button class="chunk ${cls}" data-offset="${start}" aria-label="${esc(p?describe(p):'空闲 '+range(start,width))}" style="grid-column:span ${width}">
+      ${bytes.join('')}${caption?'<b>'+esc(caption)+'</b>':''}</button>`;
     i=end;
   }
-  $('bytes').innerHTML=html.join('');
-  buildReferences(s,visible,origin);
+  if(!grid.childElementCount)grid.replaceChildren(...html.map(()=>document.createElement('div')));
+  const focused=grid.contains(document.activeElement)?document.activeElement.dataset.offset:null;
+  html.forEach((row,i)=>updateMarkup(grid.children[i],row));
   const counts={...s.counts,free:cap-s.used};
-  colors.data=model.meta.language==='python'?'全局区':model.meta.language==='javascript'?'全局环境':'静态区';
   const kinds=['stack','heap','data','free'].filter(k=>k!=='data'||counts[k]);
-  $('stats').innerHTML=kinds.map(k=>`<span><i class="${k}"></i>${colors[k]} <small>${counts[k]} B</small></span>`).join('');
-  $('used').innerHTML='<div class="meter">'+kinds.map(k=>`<i class="${k}" style="width:${counts[k]*100/cap}%"></i>`).join('')+'</div>模拟用量 <b>'+s.used+' / '+cap+' B</b>';
+  updateMarkup($('stats'),kinds.map(k=>`<span><i class="${k}"></i>${colors[k]} <small>${counts[k]} B</small></span>`).join(''));
+  updateMarkup($('used'),'<div class="meter">'+kinds.map(k=>`<i class="${k}" style="width:${counts[k]*100/cap}%"></i>`).join('')+'</div>模拟用量 <b>'+s.used+' / '+cap+' B</b>');
   $('hint').textContent=state.mode==='bytes'?(model.meta.config?.endianness==='big'?'大端序':'小端序')+' · 实心橙色为变化字节 · ·· 未模拟':'每行 '+columns+' B · 按地址递增';
+  buildReferences(s,visible,origin);
+  const signature=JSON.stringify(routes);
+  if(signature!==routeSignature){
+    routeSignature=signature;
+    drawReferences();
+  }else highlightReferences();
+  if(focused!=null && !grid.contains(document.activeElement)){
+    (grid.querySelector('[data-offset="'+focused+'"]')||$('surface')).focus();
+  }
 }
 
 // Draw in grid coordinates so the overlay moves with the cells when the board scrolls.
@@ -278,6 +344,7 @@ const outside=$('outside');
 const wires=$('wires');
 const arrows=$('arrows');
 const gridNodes=new Map();
+let routeSignature;
 $('showWires').onchange=e=>wires.classList.toggle('show-all',e.target.checked);
 
 // Use first appearance in the entire trace, not the current order of the wires
@@ -303,7 +370,8 @@ function buildReferences(s,visible,origin){
   for(const button of grid.querySelectorAll('.chunk')){
     const part=visible[Number(button.dataset.offset)-origin];
     if(!part)continue;
-    button.dataset.key=part.key;
+    if(button.dataset.key!==part.key)button.dataset.key=part.key;
+    button.classList.toggle('selected',state.selected===part.key);
     if(!gridNodes.has(part))gridNodes.set(part,[]);
     gridNodes.get(part).push(button);
   }
@@ -323,10 +391,9 @@ function buildReferences(s,visible,origin){
     }
   }
   outside.hidden=!jumps.length;
-  outside.innerHTML=jumps.map(([p,name,id])=>
+  updateMarkup(outside,jumps.map(([p,name,id])=>
     `<button data-start="${p.start}" data-target="${esc(id)}" title="${esc(describe(p))}">${p.start<origin?'↑':'↓'} ${esc(name)} · ${hex(p.start)}</button>`
-  ).join('');
-  drawReferences();
+  ).join(''));
 }
 
 // Route over the intersections of row and column gutters. A caption can span
@@ -540,7 +607,7 @@ outside.onclick=e=>{
 
 function showDetails(s,p){
   const block=p?.target!==null&&p?.target!==undefined?s.objects.get(p.target)||p.block:p?.block;
-  if(!block){$('detail').textContent='本步暂无分配';return}
+  if(!block){updateMarkup($('detail'),'本步暂无分配');return}
   const refs=s.refs.get(block.id)||[];
   const squares=block.parts.map((part,i)=>{
     const count=Math.max(0,Math.min(64-part.offset,part.size));
@@ -548,7 +615,7 @@ function showDetails(s,p){
   }).join('');
   const list=block.parts.map(part=>`<button data-start="${part.start}" class="partRow" title="${esc(describe(part))}">
     <i class="${shade(part)}"></i><span>${esc(label(part))}</span><small>${part.size} B</small></button>`).join('');
-  $('detail').innerHTML=`
+  updateMarkup($('detail'),`
     <div class="row"><div class="cube ${block.kind}">${icon('heap',24)}</div><div>
     <strong>${esc(block.name)}</strong><small>${range(block.start,block.size)}</small></div></div>
     <div class="bar allocation"><b>连续分配</b><b>${block.size} B</b></div>
@@ -557,15 +624,17 @@ function showDetails(s,p){
     ${block.kind==='heap'?`<h3>指向此对象的引用</h3><div class="refs">${refs.map(r=>
       `<button data-start="${r.start}" title="${esc(r.block.name+' · '+describe(r))}">${esc(r.label)}</button>`).join('')||'当前快照没有可见引用'}</div>`:''}
     ${refs.length>1?'<p class="explain">这些引用共用同一块堆空间。通过其中一个引用修改字段，其他引用也能读到新值。</p>':''}
-    <p class="muted">地址为模拟偏移，引用按基址 0x1000 编码。布局依据追踪配置估算，未模拟的字节显示为 ··。</p>`;
+    <p class="muted">地址为模拟偏移，引用按基址 0x1000 编码。布局依据追踪配置估算，未模拟的字节显示为 ··。</p>`);
 }
 function inspect(part) {
   pause();
+  const opening=$('details').hidden;
   state.selected=part?.key||null;
   state.offset=null;
   $('details').hidden=false;
   render();
-  if(matchMedia('(max-width:860px)').matches)$('details').scrollIntoView({block:'nearest'});
+  if(opening)$('close').focus();
+  if(stacked.matches)$('details').scrollIntoView({block:'start'});
 }
 $('bytes').onclick=e=>{
   const cell=e.target.closest('[data-offset]');
@@ -581,7 +650,15 @@ $('detail').onclick=e=>{
   const b=e.target.closest('[data-start]');
   if(b)inspect(current().parts.find(p=>p.start===Number(b.dataset.start)));
 };
-$('close').onclick=()=>{state.selected=null;$('details').hidden=true;render()};
+function closeDetails(){
+  const selected=grid.querySelector('.selected');
+  state.selected=null;
+  $('details').hidden=true;
+  render();
+  (selected?.isConnected?selected:$('range')).focus();
+}
+$('close').onclick=closeDetails;
+$('details').onkeydown=e=>{if(e.key==='Escape')closeDetails()};
 $('range').onclick=()=>inspect(chosen());
 $('window').onchange=()=>{state.offset=Number($('window').value);render()};
 for(const [id,d] of [['lower',-1],['higher',1]])$(id).onclick=()=>{
@@ -605,7 +682,6 @@ function render(){
     $('status').textContent='';$('range').textContent='';
     return;
   }
-  drawGrid(s);
   const p=chosen(), events=s.step.events||[];
   const ev=events.map(e=>e.text).filter(Boolean).join(' · ');
   const delta=s.used-(state.model.states[state.index-1]?.used||0);
@@ -618,6 +694,7 @@ function render(){
     [s.step.method,delta?'模拟用量 '+(delta>0?'+':'')+delta+' B':'模拟用量不变',p?.block.reused?'复用已释放空间':''].filter(Boolean).join(' · ');
   $('range').innerHTML=p?`<b>${range(p.start,p.size)}</b>${colors[p.block.kind]} · 连续 ${p.size} 格`:'';
   if(!$('details').hidden)showDetails(s,p);
+  drawGrid(s);
 }
 $('modes').onclick=e=>{
   const button=e.target.closest('[data-mode]');
@@ -632,16 +709,18 @@ function clearTrace(text){
   gridNodes.clear();
   wires.replaceChildren();
   arrows.replaceChildren();
-  outside.replaceChildren();
+  updateMarkup(outside,'');
   grid.replaceChildren();
   Object.assign(state,{model:null,trace:null,selected:null,index:0,offset:null,link:null});
-  $('ticks').innerHTML='';
+  $('ticks').replaceChildren();
   $('empty').textContent=text;
   $('details').hidden=true;
   render();
 }
 function loadTrace(trace,index=0,link=null) {
   const model=Memory.create(trace);
+  colors.data=model.meta.language==='python'?'全局区':model.meta.language==='javascript'?'全局环境':'静态区';
+  routeSignature=undefined;
   state.referenceColors=referenceColors(model.states);
   pause();
   Object.assign(state,{trace,model,selected:null,link,offset:null,dirty:false,
@@ -657,6 +736,7 @@ function loadTrace(trace,index=0,link=null) {
   code.value=m.source||'';
   highlight();
   $('details').hidden=ide||matchMedia('(max-width:1180px)').matches;
+  if(!ide && stacked.matches)foldCode(true);
   const ticks=numSteps()<=60?numSteps():0;
   $('ticks').innerHTML='<i></i>'.repeat(ticks);
   render();
@@ -820,6 +900,7 @@ async function run(){
     if(revision!==state.revision)return;
     clearTrace('本次运行没有生成可回放的记录，请检查控制台。');
     message(err.message,true);
+    foldCode(false);
     markLine(Number(err.message.match(/(?:main\.py:|第\s*|line\s+)(\d+)/)?.[1]||0));
   }finally{
     if(revision===state.revision)state.example=requestedExample;
@@ -852,7 +933,13 @@ async function editor(){
     highlight();
     message('代码已修改 · Ctrl + Enter 运行');
   };
+  // Escape followed by Tab leaves the editor without inserting spaces.
+  let releaseTab=false;
+  code.setAttribute('aria-description','Tab 键缩进。先按 Escape，再按 Tab 键离开编辑器。');
   code.onkeydown=e=>{
+    if(e.key==='Tab' && releaseTab){releaseTab=false;return}
+    releaseTab=e.key==='Escape';
+    if(releaseTab){toast('按 Tab 离开编辑器');return}
     if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.isComposing&&!code.readOnly){
       const line=code.value.slice(0,code.selectionStart).split('\n').pop();
       const indent=line.match(/^\s*/)[0]+(/[:{]\s*$/.test(line)?'    ':'');
@@ -860,7 +947,7 @@ async function editor(){
       code.setRangeText('\n'+indent,code.selectionStart,code.selectionEnd,'end');
       code.oninput();
     }
-    if(e.key==='Tab'&&!e.shiftKey&&!code.readOnly){
+    if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!code.readOnly){
       e.preventDefault();
       code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');
       code.oninput();
