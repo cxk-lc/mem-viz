@@ -235,6 +235,7 @@
   <div class="brand">MemViz<span class="tag" id="adapterTag">运行时内存板</span></div>
   <div class="meta" id="meta"></div>
   <div class="controls">
+    <button id="first" title="回到开头 (Home)">⏮</button>
     <button id="prev" title="上一步 (←)">◀</button>
     <span class="step-label" id="stepLabel">– / –</span>
     <button id="next" title="下一步 (→)">▶</button>
@@ -694,6 +695,7 @@
 
     $('stepLabel').textContent = (state.step + 1) + ' / ' + trace.steps.length;
     $('slider').value = state.step;
+    $('first').disabled = state.step === 0;
     $('prev').disabled = state.step === 0;
     $('next').disabled = state.step >= trace.steps.length - 1;
 
@@ -1162,6 +1164,7 @@
     }
   }
 
+  $('first').addEventListener('click', function () { stopPlay(); go(0, false); });
   $('prev').addEventListener('click', function () { stopPlay(); go(state.step - 1, false); });
   $('next').addEventListener('click', function () { stopPlay(); go(state.step + 1, true); });
   $('slider').addEventListener('input', function (e) { stopPlay(); go(Number(e.target.value), false); });
@@ -1189,6 +1192,8 @@
   window.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowLeft') { stopPlay(); go(state.step - 1, false); }
     if (e.key === 'ArrowRight') { stopPlay(); go(state.step + 1, true); }
+    if (e.key === 'Home') { e.preventDefault(); stopPlay(); go(0, false); }
+    if (e.key === 'End' && state.trace) { e.preventDefault(); stopPlay(); go(state.trace.steps.length - 1, false); }
   });
   window.addEventListener('resize', function () {
     if (state.showLines) requestAnimationFrame(drawLines);
