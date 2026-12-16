@@ -186,7 +186,7 @@
   .cellblk.pad { background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.2); color: var(--muted); }
 
   .cellblk.fhead { background: var(--zc); border-color: var(--zc); }
-  .cellblk.fhead.cur { background: color-mix(in srgb, var(--zc) 88%, #ffffff); border-color: #eaf1ff; }
+  .cellblk.fhead.cur { background: color-mix(in srgb, var(--zc) 88%, #ffffff); border-color: color-mix(in srgb, var(--zc) 72%, #ffffff); }
 
   /* state highlights: still just a recoloured cell, not an inset badge */
   .cellblk.changed { background: color-mix(in srgb, var(--amber) 72%, var(--zc)); border-color: var(--amber); }
@@ -194,7 +194,7 @@
   @keyframes framePush { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes heapIn { 0% { opacity: 0; transform: translateY(-14px) scale(.94); } 65% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
 
-  .ecell.cursor { border-color: #dbe8ff; z-index: 3; }
+  .ecell.cursor { border-color: color-mix(in srgb, var(--zc) 60%, #ffffff); z-index: 3; }
   /* cursor position is indicated by the cell colour, not by a floating sticker */
   .cellblk.hl { outline: 2px solid var(--oc, #bcd4ff); outline-offset: 2px; z-index: 6; }
 
@@ -456,14 +456,14 @@
     state.regions.forEach(function (r, idx) {
       r.cols = effectiveCols(r, C);
       state.regionLayout.push({
-        slot: r.slot, name: r.name, cols: r.cols, startCol: startCol, free: false
+        slot: r.slot, name: r.name, color: r.color, cols: r.cols, startCol: startCol, free: false
       });
       var cls = 'region' + (idx === 0 ? ' first' : '') + (idx === lastIdx ? ' last' : '');
       addZone(cls, r.slot, r.kind, r.color, r.name, idx, startCol, r.cols);
       startCol += r.cols;
     });
 
-    state.freeLayout = { name: '空闲内存', cols: FREE_COLS, startCol: startCol, free: true };
+    state.freeLayout = { name: '空闲内存', color: '#8a94a7', cols: FREE_COLS, startCol: startCol, free: true };
     addZone('freezone last', null, null, '#8a94a7', '空闲内存', null, startCol, FREE_COLS);
 
     // Fixed page-cell columns: the whole board is ONE grid, not independent flex zones.
@@ -1155,13 +1155,13 @@
     return state.freeLayout ? (state.freeLayout.startCol + state.freeLayout.cols) : 1;
   }
 
-  function regionNameAtCol(col) {
+  function layoutAtCol(col) {
     var layouts = state.regionLayout || [];
     for (var i = 0; i < layouts.length; i++) {
       var L = layouts[i];
-      if (col >= L.startCol && col < L.startCol + L.cols) return L.name;
+      if (col >= L.startCol && col < L.startCol + L.cols) return L;
     }
-    return state.freeLayout ? state.freeLayout.name : '空闲内存';
+    return state.freeLayout || null;
   }
 
   function freePageDesc(n) {
@@ -1172,18 +1172,20 @@
     };
   }
 
-  function pageCellHtml(desc, row, col, regionName) {
+  function pageCellHtml(desc, row, col, layout) {
     var cols = totalGridCols();
     var index = row * cols + col;
     var cls = 'pagecell cellblk ' + (desc.cls || '');
     var style = 'grid-row:' + (row + 2) + ';grid-column:' + (col + 1);
     // Placement always wins over legacy span hints emitted by the renderers.
     if (desc.style) style += ';' + String(desc.style).replace(/grid-row\s*:\s*[^;]*/g, '');
+    // Cells are direct board children, so carry their region colour explicitly.
+    if (layout && layout.color) style += ';' + regionStyle(layout.color);
     var attrs = (desc.attrs || '')
       + ' data-cell-index="' + index + '"'
       + ' data-cell-page="' + (index + 1) + '"'
       + ' data-cell-coord="第 ' + (row + 1) + ' 行 · 第 ' + (col + 1) + ' 列"'
-      + ' data-cell-region="' + esc(regionName || '未分配') + '"';
+      + ' data-cell-region="' + esc((layout && layout.name) || '未分配') + '"';
     return '<div class="' + cls + '" style="' + style + '" ' + attrs + '>'
       + (desc.inner || '') + '</div>';
   }
@@ -1266,7 +1268,7 @@
         var key = row + ',' + col;
         if (filled[key]) return;
         filled[key] = true;
-        html += pageCellHtml(desc, row, col, layout.name);
+        html += pageCellHtml(desc, row, col, layout);
       });
     }
     (state.regionLayout || []).forEach(place);
@@ -1278,7 +1280,7 @@
         var k = rr + ',' + cc;
         if (filled[k]) continue;
         filled[k] = true;
-        html += pageCellHtml(freePageDesc(rr * totalCols + cc), rr, cc, regionNameAtCol(cc));
+        html += pageCellHtml(freePageDesc(rr * totalCols + cc), rr, cc, layoutAtCol(cc) || state.freeLayout);
       }
     }
     var holder = document.createElement('div');
