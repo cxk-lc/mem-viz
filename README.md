@@ -88,6 +88,7 @@ node scripts/verify.mjs                # 校验步数、config 与预览脚本
 
 - 产物：`out/trace-*.json` 是追踪结果（含 `meta.config` 实际 JVM 布局参数）；`out/preview-*.html` 是内嵌数据的自包含页面，直接双击打开。
 - `JVM_ARGS` 会同时传给被追踪 JVM 和配置探测（`-XX:+PrintFlagsFinal -version`），所以尺寸随真实开关变化。
+- 顶部 **`← 主站`**（或点击 `MemViz` 品牌）返回主站首页；在线 IDE 内嵌查看器里点击也会整页跳回主站；`file://` 直接打开预览时回到 `../web/index.html`。
 - 在页面里用 `⏮` / `◀` / `▶`、滑动条、`播放` 或键盘 `←` `→` 切换步骤；`⏮`（或键盘 `Home`）可一键回到第 1 步，`End` 跳到末尾；URL 加 `#step=9` 可直达某一步。
 - 也可以走服务器方式看原始页面：`python3 -m http.server 8000`，打开
   `http://localhost:8000/viewer/index.html`（该页面会 `fetch('../out/trace.json')`）。

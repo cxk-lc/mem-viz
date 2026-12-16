@@ -24,7 +24,14 @@
     display: flex; align-items: center; gap: 14px; padding: 10px 16px;
     background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
   }
-  .brand { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: .01em; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
+  .brand:hover { color: #dbe9ff; }
+  .homebtn {
+    display: inline-flex; align-items: center; gap: 3px; flex: none;
+    font-size: 12px; color: #cbd7ea; text-decoration: none; white-space: nowrap;
+    border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 5px 9px; line-height: 1.2;
+  }
+  .homebtn:hover { border-color: var(--accent); color: #dbe9ff; }
   .tag {
     font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 8px;
     border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px;
@@ -232,7 +239,8 @@
 </head>
 <body>
 <header>
-  <div class="brand">MemViz<span class="tag" id="adapterTag">运行时内存板</span></div>
+  <a class="brand" id="brandHome" href="./" target="_top" title="返回 MemViz 主站">MemViz<span class="tag" id="adapterTag">运行时内存板</span></a>
+  <a class="homebtn" id="homeLink" href="./" target="_top" title="返回 MemViz 主站">← 主站</a>
   <div class="meta" id="meta"></div>
   <div class="controls">
     <button id="first" title="回到开头 (Home)">⏮</button>
@@ -278,6 +286,18 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
+
+  // Back-to-home links work for GitHub Pages / online server (root), standalone
+  // file:// previews (../web/index.html) and the raw viewer/index.html route.
+  (function initHomeLinks() {
+    var href = '/';
+    if (location.protocol === 'file:') href = '../web/index.html';
+    else if (/\/viewer\/index\.html$/.test(location.pathname)) href = '../web/index.html';
+    ['brandHome', 'homeLink'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.setAttribute('href', href);
+    });
+  })();
   var PALETTE = ['#5b9dff', '#35b8a6', '#f2b84b', '#a78bfa', '#ff8a7a', '#45c97c', '#f472b6', '#38bdf8'];
   var NEUTRAL = '#8a94a7';
   var STACK_COLS = 3, HEAP_COLS = 4;   // vertical bands: 3 + 4 + 1 = 8 cols; 8 rows -> 64 cells
