@@ -456,64 +456,6 @@ summary::-webkit-details-marker {display:none}
 @media (max-width:860px) {
   .timeline {padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
 }
-/* ---- Paging mode: virtual pages, one byte cell each ---- */
-#bytes.pages {display:flex;flex-direction:column;gap:14px;padding:4px 2px 10px}
-.ppage {
-  --pcol:#8a94a7; border:1px solid color-mix(in srgb,var(--pcol) 55%,#c9d3e2);
-  border-left:4px solid var(--pcol); border-radius:10px; padding:10px 12px 12px;
-  background:color-mix(in srgb,var(--pcol) 6%,#fff); position:relative;
-}
-.ppage.code {--pcol:#7d8aa3}
-.ppage.data {--pcol:#a78bfa}
-.ppage.heap {--pcol:#35b8a6}
-.ppage.stack {--pcol:#5b9dff}
-.ppage.mixed {--pcol:#f2b84b}
-.ppage.free {--pcol:#b9c2d0}
-.ppage.touched {box-shadow:0 0 0 2px color-mix(in srgb,var(--pcol) 45%,transparent)}
-.ppage.fault::after {
-  content:"缺页"; position:absolute; top:-9px; right:10px; font-size:11px; font-weight:700;
-  color:#fff; background:var(--orange,#ef650e); padding:1px 8px; border-radius:9px;
-}
-.ppage.swapped::after {
-  content:"换出"; background:#8a94a7;
-}
-.phead {display:flex;align-items:center;gap:10px;margin-bottom:3px}
-.phead b {font:700 15px var(--mono)}
-.pseg {font-size:12px;font-weight:700;color:var(--pcol);padding:1px 8px;border-radius:6px;background:color-mix(in srgb,var(--pcol) 14%,#fff)}
-.paddr {font:500 12px var(--mono);color:var(--muted)}
-.pmeta {display:flex;align-items:center;gap:12px;margin:6px 0 8px;font-size:12px}
-.pstat {font-style:normal;font-weight:700;padding:1px 7px;border-radius:6px;background:#e9edf4;color:#6b7688}
-.pstat.res {background:color-mix(in srgb,#45c97c 18%,#fff);color:#1c7a45}
-.pstat.swap {background:#e4e8ef;color:#5f6a7b}
-.psize {color:var(--muted)}
-.pcells {display:flex;flex-wrap:wrap;gap:2px}
-.pcell {
-  display:grid;place-items:center;min-width:22px;height:22px;padding:0 2px;
-  font:600 11px var(--mono);border-radius:3px;
-  background:color-mix(in srgb,var(--pcol) 16%,#fff);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pcol) 38%,transparent);
-  cursor:pointer;
-}
-.pcell.head {background:color-mix(in srgb,var(--pcol) 34%,#fff);font-weight:800}
-.pcell.pad {opacity:.45}
-.pcell.modified {background:#ffaf55;color:#391b00;box-shadow:inset 0 0 0 2px var(--orange,#ef650e)}
-.pcell:hover {outline:2px solid #275ff0;outline-offset:1px}
-.pmore {align-self:center;font-size:11px;color:var(--muted);padding-left:6px}
-/* hatched overlay marks a swapped-out page: its bytes are on disk, not in a frame */
-.ppage.swapped .pcells {position:relative}
-.ppage.swapped .pcell {
-  background:repeating-linear-gradient(135deg,#c9d1dc 0 4px,#eef1f5 4px 8px);
-  color:#7b8698;box-shadow:inset 0 0 0 1px #b4bdca;
-}
-.ppage.swapped .pcell.modified {background:repeating-linear-gradient(135deg,#f0b070 0 4px,#ffd7a8 4px 8px);color:#7a3d05}
-#detail .info {display:grid;gap:2px;margin:12px 0}
-#detail .info p {display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
-#detail .info span {color:var(--muted)}
-#detail .info b {font-family:var(--mono);font-size:13px;text-align:right}
-[data-theme=hardware] .ppage {background:linear-gradient(160deg,#ffffff0c,transparent),color-mix(in srgb,var(--pcol) 12%,#263542);border-color:color-mix(in srgb,var(--pcol) 60%,#0b1620);color:#e7edf6}
-[data-theme=hardware] .pcell {background:color-mix(in srgb,var(--pcol) 26%,#162430);color:#e7edf6;box-shadow:inset 0 1px #ffffff2b,0 1px 2px #0007}
-[data-theme=hardware] .paddr,[data-theme=hardware] .psize,[data-theme=hardware] .pmore,[data-theme=hardware] #detail .info span {color:#aab6c6}
-
 @media (forced-colors:active) {
   #code {color:CanvasText;caret-color:CanvasText}
   #highlight {visibility:hidden}
@@ -792,260 +734,6 @@ const Memory = (() => {
 })();
 if (typeof module !== 'undefined') module.exports = Memory;
 </script>
-  <script>// Teaching simulation of demand paging on top of the byte-accurate trace model.
-// One cell = one byte (the smallest unit a program can address/allocate).
-// One virtual page = meta.config.pageBytes bytes, detected by the adapter from
-// the real operating system. Code / data / heap / stack live on separate pages.
-// Addresses, frames, faults and swaps are a deterministic teaching replay, not
-// measurements from a live process.
-'use strict';
-const Paging = (() => {
-  const BASE = 0x100000;          // conventional low user-space base
-  const FRAMES = 3;               // teaching physical page frames (fewer than the four segment pages -> visible swap-out)
-  const TYPES = {boolean:1, bool:1, byte:1, char:2, short:2, int:4, float:4, long:8, double:8};
-  const clamp = (v,d) => Number.isInteger(v) && v > 0 && v <= 65536 ? v : d;
-  const align = (n,a) => Math.ceil(n/a)*a;
-  const hex = n => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8,'0');
-
-  function normalize(step, regions) {
-    const byKind = {frames:[], objects:[], bindings:[]};
-    for (const region of regions || []) {
-      const data = step.regions?.[region.slot];
-      if (data == null || !Array.isArray(byKind[region.kind])) continue;
-      if (region.kind === 'bindings') byKind.bindings.push({slot:region.slot, data});
-      else byKind[region.kind].push(...data);
-    }
-    const has = kind => regions?.some(r => r.kind === kind && step.regions?.[r.slot] != null);
-    const bindings = has('bindings') ? byKind.bindings : [{slot:'static', data:step.statics || {}}];
-    return {
-      frames: has('frames') ? byKind.frames : step.frames || [],
-      objects: has('objects') ? byKind.objects : step.heap || [],
-      bindings: bindings.flatMap(({slot,data}) => {
-        const pairs = Array.isArray(data) ? data.map(x => [x.name,x.value]) : Object.entries(data);
-        return pairs.map(([name,value]) => ({name,value,key:JSON.stringify([slot,name])}));
-      })
-    };
-  }
-
-  function create(trace) {
-    if (!trace?.meta || !Array.isArray(trace.steps) || !trace.steps.length) throw Error('没有可回放的执行步骤');
-    const {meta, steps} = trace, c = meta.config || {};
-    const pageBytes = clamp(c.pageBytes, 4096);
-    const refSize = clamp(c.referenceBytes, 8);
-    const alignment = clamp(c.objectAlignment, 8);
-    const frameHeader = clamp(c.frameHeaderBytes, 8);
-    const objHeader = clamp(c.objectHeaderBytes, 16);
-    const arrHeader = clamp(c.arrayHeaderBytes, 16);
-    const width = v => v?.kind === 'primitive' ? clamp(c.typeBytes?.[v.type] ?? TYPES[v.type], refSize) : refSize;
-    const norm = steps.map(s => normalize(s, meta.regions));
-
-    // Stable global offsets across the whole recording.
-    const globals = new Map();
-    for (const {bindings} of norm) for (const {key,value} of bindings)
-      globals.set(key, Math.max(globals.get(key) || 0, width(value)));
-    let dataBytes = 0;
-    for (const [k,sz] of globals) { globals.set(k, dataBytes); dataBytes += sz; }
-
-    const source = new TextEncoder().encode(String(meta.source || ''));
-    const codeBytes = source.length;
-
-    function sizeOf(o) {
-      const array = o.kind === 'array' || o.kind === 'set';
-      let size = array ? arrHeader : objHeader;
-      if (o.kind === 'string') size += new TextEncoder().encode(String(o.display || '').replace(/^"|"$/g,'')).length;
-      for (const v of (o.elements || [])) size += width(v);
-      for (const f of (o.fields || [])) size += width(f.value);
-      return align(size, alignment);
-    }
-
-    // Heap: first-fit reuse of aligned holes, stable across seeks.
-    const live = new Map();
-    let heapHigh = 0;
-    const heapLayouts = norm.map(({objects}) => {
-      const current = new Map(objects.map(o => [String(o.id), o]));
-      for (const [id,h] of live) {
-        const o = current.get(id);
-        if (!o || sizeOf(o) !== h.size) live.delete(id);
-      }
-      const sorted = [...live.values()].sort((a,b) => a.start - b.start);
-      const holes = [];
-      let cursor = 0;
-      for (const h of sorted) { if (cursor < h.start) holes.push([cursor, h.start]); cursor = h.start + h.size; }
-      for (const o of objects) {
-        const id = String(o.id), size = sizeOf(o);
-        if (!live.has(id)) {
-          const hole = holes.find(([s,e]) => e - s >= size);
-          const start = hole ? hole[0] : cursor;
-          if (hole) hole[0] += size; else cursor += size;
-          live.set(id, {start, size, freshReused: start < heapHigh});
-        }
-      }
-      heapHigh = Math.max(heapHigh, cursor);
-      return new Map([...live].map(([id,h]) => [id, {...h}]));
-    });
-
-    let stackSpan = 0;
-    for (const {frames} of norm) {
-      let size = 0;
-      for (const f of frames) { size += frameHeader; for (const l of f.locals || []) size += width(l.value); }
-      stackSpan = Math.max(stackSpan, align(size, 8));
-    }
-
-    const codeBase = 0;
-    const dataBase = align(codeBytes + pageBytes, pageBytes);
-    const heapBase = align(dataBase + dataBytes + pageBytes, pageBytes);
-    const stackBase = align(heapBase + heapHigh + pageBytes, pageBytes);
-    const stackHi = align(stackBase + stackSpan, pageBytes);
-
-    function objectCells(o, layout, hotFields, hotEls) {
-      const id = String(o.id), out = [];
-      const array = o.kind === 'array' || o.kind === 'set';
-      const head = array ? arrHeader : objHeader;
-      let off = 0;
-      function push(label, value, size, meta, hot, sig) {
-        for (let i=0;i<size;i++) out.push({
-          off: layout.start + off + i, label, value, ...meta, size:1, hot,
-          key:'o:'+id+':'+label+':'+off+i, sig
-        });
-        off += size;
-      }
-      push((array?'数组头':'对象头')+' '+o.type+' #'+id, null, head, {kind:'heap', head:true}, false, 'h');
-      if (o.kind === 'string') {
-        const bytes = new TextEncoder().encode(String(o.display || '').replace(/^"|"$/g,''));
-        for (let i=0;i<bytes.length;i++) push('字符 '+i, null, 1, {kind:'heap', char:bytes[i]}, false, String(bytes[i]));
-      }
-      for (const [i,v] of (o.elements || []).entries())
-        push('['+i+']', v, width(v), {kind:'heap'}, hotEls.has('el'+i), JSON.stringify(v));
-      for (const f of (o.fields || []))
-        push(f.name, f.value, width(f.value), {kind:'heap'}, hotFields.has('f'+f.name), JSON.stringify(f.value));
-      while (off < layout.size) push('对齐填充', null, 1, {kind:'heap', pad:true}, false, 'p');
-      return out;
-    }
-
-    // Build a sparse byte map per step and remember each cell's signature.
-    const signatures = [];
-    const maps = norm.map(({frames,objects,bindings}, i) => {
-      const cells = [];
-      const events = steps[i].events || [];
-      const hotFields = new Set(events.filter(e => e.type === 'field').map(e => 'f'+e.field));
-      const hotEls = new Set(events.filter(e => e.type === 'element').map(e => 'el'+e.index));
-      const prev = signatures[i-1] || new Map();
-      const sig = new Map();
-      function add(off, cell) {
-        cell.off = off;
-        cell.hot = !prev.has(cell.key) || prev.get(cell.key) !== cell.sig;
-        sig.set(cell.key, cell.sig);
-        cells.push(cell);
-      }
-      for (let off=0; off<codeBytes; off++)
-        add(codeBase + off, {kind:'code', label:'指令字节', char:source[off],
-          key:'code:'+off, sig:String(source[off])});
-      for (const b of bindings) {
-        const start = globals.get(b.key) ?? 0, size = width(b.value);
-        for (let off=0; off<size; off++)
-          add(dataBase + start + off, {kind:'data', label:b.name, value:b.value,
-            key:'g:'+b.key+':'+off, sig:JSON.stringify(b.value)});
-      }
-      const layout = heapLayouts[i];
-      for (const o of objects) {
-        const l = layout.get(String(o.id));
-        if (!l) continue;
-        for (const cell of objectCells(o, l, hotFields, hotEls)) add(heapBase + cell.off, cell);
-      }
-      let top = stackHi;
-      for (let f=frames.length-1; f>=0; f--) {
-        const frame = frames[f];
-        top -= frameHeader;
-        const fname = (frame.method === '<module>' ? '模块' : frame.method) + '()';
-        for (let off=0; off<frameHeader; off++)
-          add(top + off, {kind:'stack', label:fname+' · 帧头', head:true, key:'s:'+f+':head:'+off, sig:'h'});
-        for (const l of frame.locals || []) {
-          const size = width(l.value);
-          top -= size;
-          for (let off=0; off<size; off++)
-            add(top + off, {kind:'stack', label:l.name, value:l.value,
-              key:'s:'+f+':'+l.name+':'+off, sig:JSON.stringify(l.value)});
-        }
-      }
-      signatures[i] = sig;
-      return cells;
-    });
-
-    // Replay paging: LRU physical frames, demand faults, swaps on eviction.
-    const resident = new Map();   // pageNo -> lastTouch step
-    const loaded = new Set();     // pages that have been brought in at least once
-    const pageStates = [];
-    let faults = 0, swaps = 0, swapins = 0, reuses = 0;
-    let previousIds = new Set();
-    for (let i=0; i<steps.length; i++) {
-      const byPage = new Map();
-      for (const cell of maps[i]) {
-        const no = Math.floor(cell.off / pageBytes);
-        let p = byPage.get(no);
-        if (!p) { p = {no, cells:[], used:0, segment:'free'}; byPage.set(no, p); }
-        cell.addr = BASE + cell.off;
-        cell.pageOff = cell.off - no*pageBytes;
-        p.cells.push(cell); p.used++;
-        if (p.segment === 'free') p.segment = cell.kind;
-        else if (p.segment !== cell.kind) p.segment = 'mixed';
-      }
-      for (const p of byPage.values()) p.cells.sort((a,b)=>a.pageOff-b.pageOff);
-
-      const touched = new Set();
-      for (const cell of maps[i]) if (cell.hot) touched.add(Math.floor(cell.off/pageBytes));
-      const line = Math.max(0, (steps[i].line || 1) - 1);
-      if (line < source.length) touched.add(Math.floor((codeBase + line)/pageBytes));
-      if (!touched.size && byPage.size) touched.add(byPage.keys().next().value);
-
-      const ids = new Set(heapLayouts[i].keys());
-      let freshReused = 0;
-      for (const id of ids) if (!previousIds.has(id) && heapLayouts[i].get(id).freshReused) freshReused++;
-      previousIds = ids;
-      if (freshReused) reuses += freshReused;
-
-      const events = [];
-      for (const no of touched) {
-        if (resident.has(no)) { resident.set(no, i); continue; }
-        faults++;
-        loaded.add(no);
-        let victim = null;
-        if (resident.size >= FRAMES) {
-          let oldest = Infinity;
-          for (const [pg,last] of resident) if (last < oldest) { oldest = last; victim = pg; }
-          if (victim != null) {
-            resident.delete(victim); swaps++;
-            events.push({no:victim, type:'swap'});
-          }
-        }
-        if (!byPage.has(no)) byPage.set(no, {no, cells:[], used:0, segment:'free'});
-        resident.set(no, i);
-        const wasSwapped = victim != null;
-        if (wasSwapped) swapins++;
-        events.push({no, type:'fault', swapin:wasSwapped});
-      }
-
-      const seen = new Set([...byPage.keys(), ...resident.keys(), ...loaded]);
-      const pages = [];
-      for (const no of [...seen].sort((a,b)=>a-b)) {
-        const p = byPage.get(no) || {no, cells:[], used:0, segment:'free'};
-        p.addr = BASE + no*pageBytes;
-        p.resident = resident.has(no);
-        p.lastTouch = resident.get(no);
-        p.swapped = !p.resident && loaded.has(no);
-        pages.push(p);
-      }
-      if (!pages.length) pages.push({no:0, addr:BASE, cells:[], used:0, segment:'free', resident:false, swapped:false});
-      pageStates.push({pages, touched, events,
-        stats:{faults, swaps, swapins, reuses, resident:resident.size, frames:FRAMES}});
-    }
-
-    return {pageStates, pageBytes, frameCount:FRAMES, base:BASE, hex};
-  }
-
-  return {create, hex};
-})();
-if (typeof module !== 'undefined') module.exports = Paging;
-</script>
   <script>'use strict';
 
 // Both the editor and the read-only viewer use this player. Source is always
@@ -1054,7 +742,7 @@ const ide=document.body.dataset.page==='ide';
 const esc=escapeHTML;
 const btn=(id,action,label,extra='')=>`<button class="icon ${extra}" id="${id}" title="${label}" aria-label="${label}">${icon(action,19)}</button>`;
 const langName={python:'Python',java:'Java',javascript:'JavaScript',c:'C'};
-const state={trace:null,model:null,paging:null,index:0,mode:'names',selected:null,offset:0,rate:1,timer:null,
+const state={trace:null,model:null,index:0,mode:'names',selected:null,offset:0,rate:1,timer:null,
   revision:0,running:false,link:null,examples:[],language:'python',file:'',dirty:false};
 $('app').innerHTML=`
 <header class="bar">
@@ -1090,7 +778,7 @@ $('app').innerHTML=`
           引用连线<input id="showWires" type="checkbox" role="switch" aria-controls="references" autocomplete="off">
         </label>
         <div id="modes" role="group" aria-label="显示模式">
-          ${[['names','变量'],['address','地址'],['bytes','字节'],['pages','分页']].map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}
+          ${[['names','变量'],['address','地址'],['bytes','字节']].map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}
         </div>
       </div>
     </div>
@@ -1257,7 +945,6 @@ function seek(index,stop=false){
   state.index=Math.max(0,Math.min(numSteps()-1,index));
   if(state.selected && !current().lookup.has(state.selected))state.selected=null;
   state.offset=null;
-  if(state.mode==='pages')$('details').hidden=true;
   if(!ide)history.replaceState(null,'','#step='+state.index);
   render();
 }
@@ -1312,65 +999,7 @@ function updateMarkup(element,markup){
   else element.replaceChildren();
   rendered.set(element,markup);
 }
-// ---- Paging mode: one cell = one byte, one page = meta.config.pageBytes bytes.
-// Pages are laid out in address order; the four segment pages plus any swapped
-// pages stay visible. A page shows its real byte cells, tinted by segment, with
-// swapped pages hatched. Faults / swaps / reuses are replayed deterministically.
-const SEG_LABEL={code:'代码段',data:'数据 / 全局段',heap:'堆',stack:'调用栈',mixed:'混合',free:'空闲'};
-function pageCell(cell, s){
-  const k=cell.kind;
-  const raw=cell.char!=null?Memory.byte(cell.char):(cell.bytes?.[0]!=null?Memory.byte(cell.bytes[0]):'··');
-  const changed=cell.hot;
-  const title=cell.label+' · '+hex(cell.addr)+' · 页内 +'+cell.pageOff+
-    (cell.value!=null?' · '+Memory.pretty(cell.value):'');
-  return `<span class="pcell ${k}${cell.head?' head':''}${cell.pad?' pad':''}${changed?' modified':''}" data-addr="${hex(cell.addr)}" title="${esc(title)}">${state.mode==='bytes'||state.mode==='pages'?esc(raw):''}</span>`;
-}
-function drawPages(s){
-  const pg=state.paging, st=pg?.pageStates[state.index];
-  grid.classList.add('pages');
-  if(!pg||!st){grid.replaceChildren();return}
-  const P=pg.pageBytes;
-  $('columns').innerHTML='';
-  updateMarkup($('rows'),'');
-  $('windowControls').hidden=true;
-  const maxCells=48; // show the first slice of each page's byte cells, address-ordered
-  // Show the full contiguous address range, including unmapped/free pages between segments.
-  const present=new Map(st.pages.map(p=>[p.no,p]));
-  const nos=present.size?Array.from({length:Math.max(...present.keys())-Math.min(...present.keys())+1},(_,k)=>Math.min(...present.keys())+k):[];
-  const pages=nos.map(no=>present.get(no)||{no,addr:pg.base+no*P,cells:[],used:0,segment:'free',resident:false,swapped:false});
-  let html='';
-  for(const p of pages){
-    const cells=p.cells.slice(0,maxCells);
-    const more=p.used>maxCells?'<span class="pmore">+'+(p.used-maxCells)+' B</span>':'';
-    const status=p.swapped?'<em class="pstat swap">已换出</em>':p.resident?'<em class="pstat res">驻留</em>':'<em class="pstat">未驻留</em>';
-    const touched=st.touched.has(p.no)?' touched':'';
-    const faulted=st.events.some(e=>e.type==='fault'&&e.no===p.no)?' fault':'';
-    html+=`<div class="ppage ${p.segment}${p.swapped?' swapped':''}${touched}${faulted}" data-page="${p.no}">
-      <div class="phead"><b>页 #${p.no}</b><span class="pseg ${p.segment}">${SEG_LABEL[p.segment]||p.segment}</span></div>
-      <div class="paddr">${hex(p.addr)} – ${hex(p.addr+P-1)} · ${p.used} / ${P} B</div>
-      <div class="pmeta">${status}<span class="psize">${fmtPagingBytes(P)} / 页</span></div>
-      <div class="pcells">${cells.length?cells.map(c=>pageCell(c,s)).join('')+more:'<span class="pmore">未映射 · 空闲虚拟地址</span>'}</div>
-    </div>`;
-  }
-  updateMarkup(grid,html);
-  const stt=st.stats;
-  updateMarkup($('stats'),`<span><i class="heap"></i>页大小 <small>${fmtPagingBytes(P)}</small></span>`
-    +`<span><i class="data"></i>物理页框 <small>${stt.frames}</small></span>`
-    +`<span><i class="stack"></i>驻留 <small>${stt.resident}</small></span>`);
-  updateMarkup($('used'),'<div class="meter">'
-    +`<i class="stack" style="width:${stt.resident/stt.frames*100}%"></i></div>`
-    +`虚拟页 <b>${pages.length}</b> · 缺页 <b>${stt.faults}</b> · 换出 <b>${stt.swaps}</b> · 换入 <b>${stt.swapins}</b> · 复用 <b>${stt.reuses}</b>`);
-  $('hint').textContent='每格 1 B · 每页 '+fmtPagingBytes(P)+' · 斜纹=换出 · 橙框=本步写入';
-}
-function fmtPagingBytes(n){
-  if(n>=1048576)return (n/1048576).toFixed(n%1048576?1:0)+' MB';
-  if(n>=1024)return (n/1024).toFixed(n%1024?1:0)+' KB';
-  return n+' B';
-}
-
 function drawGrid(s){
-  if(state.mode==='pages'){drawPages(s);return}
-  grid.classList.remove('pages');
   const columns=narrow.matches?8:16, W=columns*12;
   if($('columns').childElementCount!==columns)
     $('columns').innerHTML=Array.from({length:columns},(_,i)=>'<span>+'+i.toString(16).toUpperCase()+'</span>').join('');
@@ -1743,36 +1372,7 @@ function inspect(part) {
   if(opening)$('close').focus();
   if(stacked.matches)$('details').scrollIntoView({block:'start'});
 }
-function showPageCell(addr){
-  const pg=state.paging,st=pg?.pageStates[state.index];
-  if(!st)return;
-  let found=null,page=null;
-  for(const p of st.pages){for(const c of p.cells){if(hex(c.addr)===addr){found=c;page=p;break}}if(found)break}
-  if(!found)return;
-  pause();
-  const status=page.swapped?'已换出（页框不足，被 LRU 淘汰到磁盘）':page.resident?'驻留物理页框':'未驻留';
-  updateMarkup($('detail'),`
-    <div class="row"><div class="cube ${found.kind==='stack'?'stack':found.kind==='heap'?'heap':'data'}">${icon('heap',24)}</div><div>
-    <strong>${esc(found.label)}</strong><small>${hex(found.addr)}</small></div></div>
-    <div class="bar allocation"><b>${SEG_LABEL[page.segment]||page.segment}</b><b>1 B</b></div>
-    <div class="info">
-      <p><span>虚拟页</span><b>#${page.no}</b></p>
-      <p><span>页内偏移</span><b>+${found.pageOff} B</b></p>
-      <p><span>页大小</span><b>${fmtPagingBytes(pg.pageBytes)}（OS 页）</b></p>
-      <p><span>页状态</span><b>${status}</b></p>
-      ${found.value!=null?`<p><span>存放值</span><b>${esc(Memory.pretty(found.value))}${found.value.type?' · '+esc(found.value.type):''}</b></p>`:''}
-      ${found.char!=null?`<p><span>字节</span><b>0x${Memory.byte(found.char)}</b></p>`:''}
-    </div>
-    <p class="muted">格 = 1 字节（最小寻址单位）；页 = ${fmtPagingBytes(pg.pageBytes)}，由操作系统探测。地址与缺页 / 换出为教学模拟。</p>`);
-  $('details').hidden=false;
-  if(stacked.matches)$('details').scrollIntoView({block:'start'});
-}
 $('bytes').onclick=e=>{
-  if(state.mode==='pages'){
-    const cell=e.target.closest('[data-addr]');
-    if(cell)showPageCell(cell.dataset.addr);
-    return;
-  }
   const cell=e.target.closest('[data-offset]');
   if(!cell)return;
   const offset=Number(cell.dataset.offset),s=current();
@@ -1847,7 +1447,7 @@ function clearTrace(text){
   arrows.replaceChildren();
   updateMarkup(outside,'');
   grid.replaceChildren();
-  Object.assign(state,{model:null,paging:null,trace:null,selected:null,index:0,offset:null,link:null});
+  Object.assign(state,{model:null,trace:null,selected:null,index:0,offset:null,link:null});
   $('ticks').replaceChildren();
   $('empty').textContent=text;
   $('details').hidden=true;
@@ -1855,13 +1455,11 @@ function clearTrace(text){
 }
 function loadTrace(trace,index=0,link=null) {
   const model=Memory.create(trace);
-  let paging=null;
-  try{paging=Paging.create(trace)}catch{}
   colors.data=model.meta.language==='python'?'全局区':model.meta.language==='javascript'?'全局环境':'静态区';
   routeSignature=undefined;
   state.referenceColors=referenceColors(model.states);
   pause();
-  Object.assign(state,{trace,model,paging,selected:null,link,offset:null,dirty:false,
+  Object.assign(state,{trace,model,selected:null,link,offset:null,dirty:false,
     index:Math.min(Math.max(0,index),trace.steps.length-1)});
   const m=model.meta,language=m.language;
   if(!ide) {

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { previews } from './previews.mjs';
 import './test-memory.mjs';
-import Paging from '../web/paging.js';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
@@ -94,28 +93,6 @@ for (const [file, exp] of Object.entries(expected)) {
     for (const script of scripts) new vm.Script(script);
   } catch (e) {
     fail(`${previews[file]}: inline script syntax error: ${e.message}`);
-  }
-  // Paging mode must be embedded and driven by the real OS page size in the trace.
-  if (!html.includes('Teaching simulation of demand paging')) fail(`${previews[file]}: paging module not embedded`);
-  if (!html.includes("['pages','分页']")) fail(`${previews[file]}: paging mode button missing`);
-  try {
-    const paging = Paging.create(trace);
-    if (paging.pageBytes !== pageBytes) fail(`${file}: paging pageBytes=${paging.pageBytes} != config ${pageBytes}`);
-    if (!paging.pageStates.length || paging.pageStates.length !== trace.steps.length)
-      fail(`${file}: paging states mismatch`);
-    for (const st of paging.pageStates) {
-      if (!(st.stats.frames > 0) || st.stats.resident > st.stats.frames)
-        fail(`${file}: invalid frame usage`);
-      for (const p of st.pages) {
-        if (p.used < 0 || p.no < 0) fail(`${file}: invalid page`);
-        for (const cell of p.cells) {
-          if (cell.pageOff < 0 || cell.pageOff >= pageBytes) fail(`${file}: byte outside page`);
-          if (cell.addr !== paging.base + p.no * pageBytes + cell.pageOff) fail(`${file}: bad byte address`);
-        }
-      }
-    }
-  } catch (e) {
-    fail(`${file}: paging simulation error: ${e.message}`);
   }
 }
 
