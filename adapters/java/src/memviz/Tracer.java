@@ -89,18 +89,21 @@ public class Tracer {
         }
 
         Path log = work.resolve("debuggee.log");
+        Path errors = work.resolve("debuggee.err");
         String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Map<String, Object> vmConfig = probeConfig(javaBin, jvmArgs);
 
         List<String> cmd = new ArrayList<>();
         cmd.add(javaBin);
+        cmd.add("-Dstdout.encoding=UTF-8");
+        cmd.add("-Dstderr.encoding=UTF-8");
         cmd.addAll(jvmArgs);
-        cmd.add("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:" + port);
+        cmd.add("-agentlib:jdwp=transport=dt_socket,server=y,quiet=y,suspend=y,address=127.0.0.1:" + port);
         cmd.add("-cp");
         cmd.add(classesDir.toString());
         cmd.add(mainClass);
         Process proc = new ProcessBuilder(cmd)
-                .redirectErrorStream(true)
+                .redirectError(errors.toFile())
                 .redirectOutput(log.toFile())
                 .start();
 
@@ -108,6 +111,7 @@ public class Tracer {
         if (vm == null) {
             System.err.println("无法通过 JDWP 连接到调试目标，目标日志：");
             System.err.println(Files.readString(log));
+            System.err.println(Files.readString(errors));
             proc.destroyForcibly();
             System.exit(3);
         }
@@ -121,7 +125,7 @@ public class Tracer {
         EventQueue queue = vm.eventQueue();
         vm.resume();
 
-        Snapshotter snapshotter = new Snapshotter();
+        Snapshotter snapshotter = new Snapshotter(verbose);
         List<Map<String, Object>> steps = new ArrayList<>();
         Snapshot prev = null;
         ReferenceType mainRt = null;
@@ -156,7 +160,7 @@ public class Tracer {
                     sr.setSuspendPolicy(EventRequest.SUSPEND_ALL);
                     sr.enable();
                     try {
-                        Snapshot snap = snapshotter.capture(t, mainRt);
+                        Snapshot snap = snapshotter.capture(t, mainRt, stepIndex);
                         steps.add(toStep(stepIndex++, prev, snap, true));
                         prev = snap;
                     } catch (Exception ex) {
@@ -169,7 +173,7 @@ public class Tracer {
                         break outer;
                     }
                     try {
-                        Snapshot snap = snapshotter.capture(se.thread(), mainRt);
+                        Snapshot snap = snapshotter.capture(se.thread(), mainRt, stepIndex);
                         steps.add(toStep(stepIndex++, prev, snap, false));
                         prev = snap;
                     } catch (Exception ex) {
@@ -191,10 +195,15 @@ public class Tracer {
         // Bridge such objects so the viewer does not show them vanishing and reappearing.
         bridgeOperandStack(steps);
 
-        try {
-            proc.destroy();
-        } catch (Exception ignored) {
+        if (truncated) proc.destroyForcibly();
+        if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+            proc.destroyForcibly();
+            throw new IOException("被追踪的程序未正常退出");
         }
+        Files.copy(log, System.out);
+        System.out.flush();
+        Files.copy(errors, System.err);
+        boolean failed = !truncated && proc.exitValue() != 0;
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("mainClass", mainClass);
@@ -207,6 +216,8 @@ public class Tracer {
         meta.put("regions", regions);
         meta.put("stepCount", steps.size());
         meta.put("truncated", truncated);
+        if (truncated) meta.put("truncationReason", "max-steps");
+        else meta.put("exitCode", proc.exitValue());
         meta.put("source", source);
         meta.put("generatedAt", Instant.now().toString());
         Object maxMemory = vmConfig.remove("_maxMemoryBytes");
@@ -224,7 +235,11 @@ public class Tracer {
             Files.createDirectories(outPath.toAbsolutePath().getParent());
         }
         Files.writeString(outPath, Json.write(trace), StandardCharsets.UTF_8);
-        System.out.println("steps=" + steps.size() + " truncated=" + truncated + " -> " + outPath.toAbsolutePath());
+        if (failed) {
+            System.err.println("目标程序退出码 " + proc.exitValue());
+            System.exit(4);
+        }
+        System.err.println("steps=" + steps.size() + " truncated=" + truncated + " -> " + outPath.toAbsolutePath());
     }
 
     /**
