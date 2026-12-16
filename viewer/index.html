@@ -594,14 +594,15 @@
           '<div class="b-top"><span class="sl">内容</span><span class="ssz">' + bytes + 'B → ' + contentCells + ' 格</span></div>'
           + '<div class="b-val"><span class="chip">' + esc(disp) + '</span></div>');
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);
-      } else if (o.kind === 'array') {
-        var cur = cursors.get(oid);
+      } else if (o.kind === 'array' || o.kind === 'set') {
+        var isSet = o.kind === 'set';
+        var cur = isSet ? null : cursors.get(oid);
         var els = o.elements || [];
         var ah = C.arrayHeaderCells;
         used = ah;
         pushBlk(ah, 'ohead', ' data-objhead="' + esc(oid) + '"',
-          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">数组头 ' + C.arrayHeaderBytes + 'B</span></div>'
-          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + ' · 长度 ' + o.length + '</span></div>');
+          '<div class="b-top"><span class="blkpos">' + pos + '</span><span class="b-side">' + (isSet ? '集合头 ' : '数组头 ') + C.arrayHeaderBytes + 'B</span></div>'
+          + '<div class="b-main">' + esc(o.type) + '<span class="otype-note">#' + esc(oid) + ' · ' + (isSet ? '元素 ' : '长度 ') + o.length + '</span></div>');
         els.forEach(function (v, i) {
           var span = valSpan(v);
           used += span;
@@ -610,7 +611,7 @@
           var cls = 'ecell' + (cellChanged ? ' changed' : '') + (isCur ? ' cursor' : '');
           var attrs = 'data-slot="cell-' + esc(oid) + '-' + i + '"' + (isCur ? ' data-cursor="' + esc(cur.label) + '"' : '');
           pushBlk(span, cls, attrs,
-            '<div class="b-top"><span class="sl">[' + i + ']</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
+            '<div class="b-top"><span class="sl">' + (isSet ? '#' : '[') + i + (isSet ? '' : ']') + '</span><span class="ssz">' + (span * cell()) + 'B</span></div>'
             + '<div class="b-val">' + valHtml(v) + '</div>');
         });
         pushPads((C.alignCells - (used % C.alignCells)) % C.alignCells);

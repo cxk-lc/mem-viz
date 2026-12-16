@@ -1,0 +1,204 @@
+// Sandboxed execution for MemViz online runs.
+//
+// Default mode: Docker with network disabled, read-only rootfs, dropped caps,
+// non-root user, memory / CPU / pid limits, tmpfs /tmp and a timeout.
+// `MEMVIZ_SANDBOX=local` is a development fallback that runs the adapter on the
+// host without container isolation - never use it for untrusted public traffic.
+
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const WORK_ROOT = path.join(ROOT, 'server', 'data', 'work');
+const PY_ADAPTER = path.join(ROOT, 'adapters', 'python', 'memviz_py_adapter.py');
+const JAVA_ADAPTER_SRC = path.join(ROOT, 'adapters', 'java', 'src');
+const MAX_OUTPUT = 16000;
+
+export const DEFAULT_IMAGES = {
+  python: process.env.MEMVIZ_PY_IMAGE || 'python:3.13-slim',
+  java: process.env.MEMVIZ_JAVA_IMAGE || 'eclipse-temurin:21-jdk-alpine',
+};
+
+export function sandboxMode() {
+  const mode = (process.env.MEMVIZ_SANDBOX || 'docker').toLowerCase();
+  return mode === 'local' ? 'local' : 'docker';
+}
+
+function clip(text, limit = MAX_OUTPUT) {
+  const s = String(text || '');
+  return s.length > limit ? s.slice(0, limit) + '\n…（输出已截断）' : s;
+}
+
+export function detectJavaClass(source) {
+  const m = /public\s+(?:final\s+|abstract\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(source);
+  if (m && /public\s+static\s+void\s+main\s*\(/.test(source)) return m[1];
+  return 'Main';
+}
+
+function sanitize(text, vars = {}) {
+  let out = clip(text);
+  for (const [from, to] of Object.entries(vars)) {
+    if (from) out = out.split(from).join(to);
+  }
+  return out;
+}
+
+function spawnCapture(cmd, args, opts = {}) {
+  const { timeoutMs = 15000, cwd, env, onTimeout } = opts;
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(cmd, args, { cwd, env: env || process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      resolve({ code: null, stdout: '', stderr: String(err), timedOut: false, spawnError: err.code || String(err) });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    child.stdout.on('data', (d) => { if (stdout.length < MAX_OUTPUT * 2) stdout += d.toString(); });
+    child.stderr.on('data', (d) => { if (stderr.length < MAX_OUTPUT * 2) stderr += d.toString(); });
+    const timer = setTimeout(async () => {
+      timedOut = true;
+      try { if (onTimeout) await onTimeout(); } catch {}
+      try { child.kill('SIGKILL'); } catch {}
+    }, timeoutMs);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ code: null, stdout, stderr: stderr + String(err), timedOut, spawnError: err.code || String(err) });
+    });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal, stdout, stderr, timedOut });
+    });
+  });
+}
+
+async function prepareWorkdir() {
+  await mkdir(WORK_ROOT, { recursive: true });
+  const dir = await mkdtemp(path.join(WORK_ROOT, 'run-'));
+  await chmod(dir, 0o777);
+  return dir;
+}
+
+function outPath(dir) {
+  return path.join(dir, 'trace.json');
+}
+
+async function collectResult(language, dir, res, started) {
+  const durationMs = Math.round(performance.now() - started);
+  const sanitizeVars = { [dir + path.sep]: '', [dir]: '', '/work/': '', '/work': '' };
+  const stdout = sanitize(res.stdout, sanitizeVars).trim();
+  let stderr = sanitize(res.stderr, sanitizeVars).trim();
+  let rawTrace = null;
+  try { rawTrace = JSON.parse(await readFile(outPath(dir), 'utf8')); } catch {}
+
+  if (res.spawnError === 'ENOENT') {
+    return { ok: false, durationMs, stdout: '', error: '找不到 docker 命令；请安装 Docker，或以 MEMVIZ_SANDBOX=local 仅在本机调试运行。' };
+  }
+  if (res.timedOut) {
+    return { ok: false, durationMs, stdout, error: '运行超时（超过 12 秒），已终止。检查是否有死循环或过大的输入。' };
+  }
+  if (res.code === 0 && rawTrace && rawTrace.steps) {
+    const noise = /^(traced\s+\S+:\s+\d+\s+steps|steps=\d+)/;
+    const cleanErr = stderr.split('\n').filter((l) => l.trim() && !noise.test(l.trim())).join('\n').trim();
+    return { ok: true, durationMs, stdout, stderr: cleanErr, trace: rawTrace };
+  }
+
+  let message = stderr || stdout || '运行失败（sandbox exit ' + res.code + '）';
+  if (/Unable to find image|manifest unknown|pull access denied|No such image/i.test(message)) {
+    message = `沙箱镜像不可用（${DEFAULT_IMAGES[language] || language}）。请先执行 docker pull ${DEFAULT_IMAGES[language] || ''} 或通过环境变量指定本地镜像。\n\n` + message;
+  }
+  if (language === 'python' && rawTrace && rawTrace.steps && res.code !== 0) {
+    // adapter wrote a partial trace then failed on a runtime error: return both
+    return { ok: false, durationMs, stdout, stderr: message, error: message, partialTrace: rawTrace };
+  }
+  return { ok: false, durationMs, stdout, stderr: message, error: message };
+}
+
+export async function runAdapter({ language, source }) {
+  const mode = sandboxMode();
+  const started = performance.now();
+  const dir = await prepareWorkdir();
+  const name = 'memviz_' + crypto.randomBytes(5).toString('hex');
+  try {
+    if (language === 'python') {
+      await writeFile(path.join(dir, 'main.py'), source, { encoding: 'utf8', mode: 0o644 });
+      let res;
+      if (mode === 'local') {
+        res = await spawnCapture(process.env.MEMVIZ_PYTHON || 'python3', [
+          PY_ADAPTER, '--source', path.join(dir, 'main.py'), '--out', outPath(dir),
+          '--max-steps', '400', '--timeout', '8',
+        ], { cwd: dir, timeoutMs: 12000 });
+      } else {
+        const image = DEFAULT_IMAGES.python;
+        res = await spawnCapture('docker', [
+          'run', '--rm', '--name', name,
+          '--network=none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+          '--pids-limit', '64', '--memory', '256m', '--memory-swap', '256m', '--cpus', '0.5',
+          '--user', '65534:65534',
+          '--tmpfs', '/tmp:rw,nosuid,nodev,size=32m',
+          '-v', `${dir}:/work:rw`,
+          '-v', `${PY_ADAPTER}:/adapter/adapter.py:ro`,
+          '-e', 'PYTHONDONTWRITEBYTECODE=1',
+          '-w', '/work', image,
+          'python3', '-I', '/adapter/adapter.py',
+          '--source', '/work/main.py', '--out', '/work/trace.json',
+          '--max-steps', '400', '--timeout', '8',
+        ], {
+          timeoutMs: 14000,
+          onTimeout: async () => { await spawnCapture('docker', ['kill', name], { timeoutMs: 3000 }); },
+        });
+      }
+      return await collectResult('python', dir, res, started);
+    }
+
+    if (language === 'java') {
+      const cls = detectJavaClass(source);
+      await writeFile(path.join(dir, cls + '.java'), source, { encoding: 'utf8', mode: 0o644 });
+      let res;
+      if (mode === 'local') {
+        const script = `set -e
+mkdir -p work/adapter
+javac --add-modules jdk.jdi -encoding UTF-8 -d work/adapter $(find "${JAVA_ADAPTER_SRC}" -name '*.java')
+java --add-modules jdk.jdi -cp work/adapter memviz.Tracer --source "${cls}.java" --out work/trace.json --max-steps 400`;
+        res = await spawnCapture('sh', ['-c', script], { cwd: dir, timeoutMs: 20000 });
+      } else {
+        const image = DEFAULT_IMAGES.java;
+        res = await spawnCapture('docker', [
+          'run', '--rm', '--name', name,
+          '--network=none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+          '--pids-limit', '128', '--memory', '512m', '--memory-swap', '512m', '--cpus', '1',
+          '--user', '65534:65534',
+          '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m',
+          '-v', `${dir}:/work:rw`,
+          '-v', `${JAVA_ADAPTER_SRC}:/adapter-src:ro`,
+          '-w', '/work', image,
+          'sh', '-c',
+          `set -e
+mkdir -p /work/adapter
+javac --add-modules jdk.jdi -encoding UTF-8 -d /work/adapter $(find /adapter-src -name '*.java')
+java --add-modules jdk.jdi -cp /work/adapter memviz.Tracer --source /work/${cls}.java --out /work/trace.json --max-steps 400`,
+        ], {
+          timeoutMs: 22000,
+          onTimeout: async () => { await spawnCapture('docker', ['kill', name], { timeoutMs: 3000 }); },
+        });
+      }
+      // local mode wrote the trace under work/trace.json; move it where collectResult looks
+      if (mode === 'local') {
+        try {
+          const localTrace = await readFile(path.join(dir, 'work', 'trace.json'), 'utf8');
+          await writeFile(outPath(dir), localTrace, 'utf8');
+        } catch {}
+      }
+      return await collectResult('java', dir, res, started);
+    }
+
+    return { ok: false, error: '不支持的语言（当前支持 python / java）', durationMs: Math.round(performance.now() - started) };
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}

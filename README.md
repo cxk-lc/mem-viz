@@ -5,7 +5,7 @@
 - **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；查看器按 `meta.config`（每格字节数、引用/对象头/数组头/对齐等）适配不同运行时（schema 见下文）。
 - **已接入 adapter**：
   - **Java**（`adapters/java`，JDK JDI 真实执行追踪）——6 份示例；
-  - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——3 份示例（遍历、递归、引用与对象）。
+  - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）。
 - **规划中**：C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript 等 adapter 按 [adapters/README.md](adapters/README.md) 的契约接入同一份 trace JSON 与同一个查看器；**新增一门语言 = 新增一个 adapter**。
 
 ![内存板预览](docs/preview.svg)
@@ -14,13 +14,14 @@
 
 **在线示例**（GitHub Pages）：
 Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
-Python：[遍历（游标 i）](https://memviz.movtrue.com/preview-py-traverse.html) · [递归 fact(4)](https://memviz.movtrue.com/preview-py-recursion.html) · [引用与对象](https://memviz.movtrue.com/preview-py-reference.html)
+Python：[遍历（游标 i）](https://memviz.movtrue.com/preview-py-traverse.html) · [递归 fact(4)](https://memviz.movtrue.com/preview-py-recursion.html) · [引用与对象](https://memviz.movtrue.com/preview-py-reference.html) · [闭包 cell](https://memviz.movtrue.com/preview-py-closure.html) · [类属性 / dict / set](https://memviz.movtrue.com/preview-py-class.html)
 · [项目主页](https://memviz.movtrue.com/)
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、帧 locals/全局变量、对象/列表/字典/字符串堆图、返回逐帧弹栈）；语言无关查看器（容器包住自己的格子、按 `meta.config` 跨格、压栈 / 弹栈 / 入堆动画、移动 token、数组游标、悬停高亮）；9 份示例 + 对照；GitHub Actions CI 自动回归全部 trace 与预览。
-- **下一步（进行中）**：Web 在线编程环境（页面内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接）；完善 Python adapter（dict/set/闭包深入、类属性、生成器等）。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、帧 locals/全局变量、str/list/tuple/dict/set/frozenset/实例 `__dict__`/`__slots__`/闭包 cell、类属性进静态区、返回逐帧弹栈）；语言无关查看器（容器包住自己的格子、按 `meta.config` 跨格、压栈 / 弹栈 / 入堆动画、移动 token、数组游标、set 元素格、悬停高亮）；11 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **已完成（基础版）**：Web 在线编程环境——`web/ide.html` 编辑器 + `server/server.mjs` 运行服务、Docker 沙箱（无网络 / 只读根 / 非 root / 资源与超时限制）、python + java 在线运行、编译/语法错误回显、运行结果内嵌查看器、`/s/<id>` 分享链接。
+- **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、继续完善 Python adapter（生成器帧、装饰器属性、异常栈跟踪）。
 - **之后**：C / C++、JavaScript / TypeScript adapter；更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
 
 ## 目录
@@ -44,12 +45,21 @@ mem-viz/
 ├── samples/python/           # Python adapter 示例
 │   ├── traverse_demo.py      # list 创建 + for 遍历（游标 i 1→3）
 │   ├── recursion_demo.py     # fact(4) 递归——6 帧逐层压栈、逐帧弹栈
-│   └── reference_demo.py     # 对象(User)、别名引用、字段修改、置 None
+│   ├── reference_demo.py     # 对象(User)、别名引用、字段修改、置 None
+│   ├── closure_demo.py       # 闭包：两个独立 function/cell 对象、nonlocal 修改共享 cell
+│   └── class_demo.py         # 类属性 Counter.total、__slots__ 实例、dict 字段更新、set 增元素
 ├── viewer/
 │   ├── index.html            # 语言无关内存板查看器（容器嵌套 + 按配置跨格 + 动画）
 │   └── build-preview.mjs     # 把任意 trace.json 内嵌成自包含的 preview.html
+├── server/
+│   ├── server.mjs            # 零依赖 Node HTTP 服务：静态页 / API / 分享页
+│   ├── sandbox.mjs           # Docker 沙箱执行（python / java adapter），支持本地调试回退
+│   └── test.mjs              # 在线环境集成测试（运行、分享、错误、限额）
+├── web/
+│   ├── index.html            # 演示站首页
+│   └── ide.html              # 在线编程页（编辑器 + 运行 + 内嵌内存板 + 分享）
 ├── scripts/run.sh            # Java adapter：编译 → 追踪示例 → 生成 preview
-├── scripts/run-python.sh     # Python adapter：追踪示例 → 生成 preview
+├── scripts/run-python.sh     # Python adapter：追踪示例 → 生成 preview（traverse/recursion/reference/closure/class）
 ├── scripts/verify.mjs        # 校验所有 trace 步数、config 与内嵌预览
 ├── web/index.html            # 演示站首页（GitHub Pages）
 ├── docs/preview.svg          # README 预览截图
@@ -89,6 +99,29 @@ java --add-modules jdk.jdi -cp out/adapter-classes memviz.Tracer \
   --source samples/SizeDemo.java --out out/trace.json \
   [--class Main] [--max-steps 400] [--verbose] [--jvm-args "-XX:-UseCompressedOops"]
 ```
+
+## Web 在线编程环境
+
+```bash
+# 1) 准备沙箱镜像（默认镜像；也可用 MEMVIZ_PY_IMAGE / MEMVIZ_JAVA_IMAGE 指定已有镜像）
+docker pull python:3.13-slim
+docker pull eclipse-temurin:21-jdk-alpine   # 需要在线运行 Java 时
+
+# 2) 启动服务（默认 http://127.0.0.1:8787）
+node server/server.mjs
+# 打开 http://127.0.0.1:8787/ide.html
+```
+
+- 页面能力（`web/ide.html`，无第三方前端依赖）：语言切换（Python / Java）、示例下拉、轻量编辑器（行号、Tab 缩进、`Enter` 自动缩进、`Ctrl/⌘+Enter` 运行）、`运行` 后右侧 iframe 展示内存板、底部控制台显示 stdout 与错误（语法/编译错误定位到行并在行号栏标红）、`复制分享链接`。
+- 接口：`GET /api/health`（当前沙箱模式）、`GET /api/examples`、`POST /api/run {language, source}` → `{id, shareUrl, steps, truncated, stdout, stderr}` 或 `422 {ok:false, error, stderr}`；`GET /api/traces/:id` 取 trace；`GET /s/:id` 返回内嵌 trace 的独立查看器页面（分享链接）。
+- 运行沙箱（`MEMVIZ_SANDBOX=docker`，默认）：
+  - 每次运行一个 `docker run --rm --network=none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534` 容器，加 `--pids-limit 64`、`--memory 256m`、`--cpus 0.5`（Java 为 `128 / 512m / 1`）、`--tmpfs /tmp`，只挂载本次临时工作目录与只读 adapter 文件。
+  - 请求上限 160KB、源码上限 80KB、并发默认 2、每 IP 30 次/分钟；单次进程超时 12 秒（容器内 Python adapter 自身 8 秒 / 400 步 / 200 对象上限）；超时用 `docker kill` 回收容器。
+  - Python：`python:3.13-slim` 中 `python3 -I /adapter/adapter.py --source /work/main.py --out /work/trace.json`；Java：`eclipse-temurin:21-jdk-alpine` 中编译 `adapters/java/src` 后调用 `memviz.Tracer`（单文件，自动识别 `public class X` 作为文件名）。
+  - 分享内容存 `server/data/traces/<id>.json`（已 gitignore）；`server/data/work/` 为临时工作目录运行后清理。
+- 测试：`node server/test.mjs`（本地回退模式，CI 运行）；`MEMVIZ_SANDBOX=docker node server/test.mjs`（真实 Docker 沙箱，需要对应镜像）。
+- 本地调试回退：`MEMVIZ_SANDBOX=local node server/server.mjs` 在宿主机直接跑 adapter（**无容器隔离，只用于本机调试，切勿用于公网不可信代码**）。
+- 公网部署提醒：放在 HTTPS 反向代理后，限制请求体/频率，持久化 `server/data/traces` 并定期清理，按需加账号/配额；GitHub Pages 是静态托管，`ide.html` 在 Pages 上只显示界面并提示需另行部署 `server/server.mjs`。服务端默认监听 `127.0.0.1`，用 `HOST`/`PORT` 调整。
 
 ## 查看器交互（内存地图）
 
@@ -175,12 +208,15 @@ value = { kind:"primitive", type, value } | { kind:"ref", type, id, display? } |
 ./scripts/run-python.sh traverse      # → out/trace-py-traverse.json + out/preview-py-traverse.html
 ./scripts/run-python.sh recursion     # → out/trace-py-recursion.json + out/preview-py-recursion.html
 ./scripts/run-python.sh reference     # → out/trace-py-reference.json + out/preview-py-reference.html
-node scripts/verify.mjs               # 校验全部 9 份 trace / 预览（6 Java + 3 Python）
+./scripts/run-python.sh closure       # → out/trace-py-closure.json + out/preview-py-closure.html
+./scripts/run-python.sh class         # → out/trace-py-class.json + out/preview-py-class.html
+node scripts/verify.mjs               # 校验全部 11 份 trace / 预览（6 Java + 5 Python）
 ```
 
-- 采集：`sys.settrace` 行级事件（`line` / `return`），包含模块帧和函数帧（类体帧跳过）；局部变量取 `f_locals`，模块全局变量进静态区；从栈帧 locals 与全局变量做 BFS 可达性，支持 `str`、`list`、`tuple`、`dict` 与带 `__dict__` 的实例，循环引用安全。
+- 采集：`sys.settrace` 行级事件（`line` / `return`），包含模块帧和函数帧（类体帧跳过）；局部变量取 `f_locals`（Python 3.13 的 `f_locals` 含闭包自由变量），模块全局变量进静态区；从栈帧 locals 与全局变量做 BFS 可达性，支持 `str`、`list`、`tuple`、`dict`（键作字段）、`set` / `frozenset`（`kind: "set"`，按稳定顺序排成元素格）、带 `__dict__` 或 `__slots__` 的实例、闭包函数（`function <name>` 对象，字段 `cell <freevar>` 对应共享 cell）；循环引用安全。
+- 类属性：源码中定义的类的数据属性（跳过方法 / 描述符 / dunder）写入静态区，键为 `Class.attr`（例如 `Counter.total`），修改时产生 `static` 事件。
 - 尺寸（教学近似，`meta.config`）：**1 格 = 8B**（64 位字）、引用 8B / 1 格、对象头 16B / 2 格、list 头简化为 32B / 4 格、帧头 16B / 2 格、16B 对齐、`int/float/bool` 各占 1 个 8B 值槽。查看器按每份 trace 的 `meta.config` 动态计算格宽与字节数，不写死 4B。
-- 已知限制（基础版）：单文件、主线程、仅追踪源文件内帧；`int/float` 简化成原始值槽（CPython 中它们实际上是对象）；不展示闭包 cell / 生成器内部结构 / 类属性（`__dict__` 之外的对象属性）；`id` 是首次出现顺序的逻辑 ID，不是真实地址；默认最多 400 步 / 200 对象 / 10 秒超时（触发则 `truncated: true`）。
+- 已知限制：单文件、主线程、仅追踪源文件内帧；`int/float` 简化成原始值槽（CPython 中它们实际上是对象）；`set` 为确定性展示按 `repr` 排序，元素无语义顺序；不建模生成器帧、装饰器描述符内部、多继承 MRO 细节；`id` 是首次出现顺序的逻辑 ID，不是真实地址；默认最多 400 步 / 200 对象 / 10 秒超时（触发则 `truncated: true`）。
 
 ## 当前 Java adapter：语义与已知限制（教学近似模型）
 
@@ -199,11 +235,11 @@ node scripts/verify.mjs               # 校验全部 9 份 trace / 预览（6 Ja
 - **示例库**：值传递 vs 引用传递、GC 可达性、不可变 String 与常量池、ArrayList 扩容、`equals` vs `==`、二维数组多游标。
 - **查看器**：时间轴步骤缩略图、点击变量聚焦引用链、二维布局适配小屏。
 - **数据层**：多文件源码、方法返回值展示（`MethodExitEvent` 可拿到返回值）、多线程切换。
-- **语言适配器**：按 [adapters/README.md](adapters/README.md) 完善 Python（dict/set、闭包、类属性、生成器），再接 C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript。
+- **语言适配器**：按 [adapters/README.md](adapters/README.md) 完善 Python（生成器、异常栈），再接 C / C++（调试器 + DWARF，可展示真实地址与字节偏移）、JavaScript / TypeScript。
 - **形态**：Web 主产品稳定后，再做 VS Code 扩展薄壳（调用本地 adapter + Webview 复用 viewer）；IntelliJ 插件按需再评估。
 
 ## 开发与维护
 
-- 修改 adapter / viewer 后：Java 运行 `./scripts/run.sh <示例>`，Python 运行 `./scripts/run-python.sh <示例>`，重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上。CI 在 JDK 21 + Python 3.13 + Node 22 下重新生成并校验全部 9 份示例。
+- 修改 adapter / viewer 后：Java 运行 `./scripts/run.sh <示例>`，Python 运行 `./scripts/run-python.sh <示例>`，重新生成受影响的 `out/` 文件，并运行 `node scripts/verify.mjs`；提交时把 `out/` 中的演示产物一并带上。修改在线服务后运行 `node server/test.mjs`。CI 在 JDK 21 + Python 3.13 + Node 22 下重新生成并校验全部 11 份示例，并跑在线服务集成测试（本地回退模式）。
 - `.github/workflows/pages.yml` 在 `main` 分支更新后自动发布演示站到 GitHub Pages（`web/index.html` + `out/preview*.html` + 截图）。
 - 欢迎提 Issue / PR；新增语言或运行时按"加一个 adapter 产出同一份 trace JSON"的方向扩展。

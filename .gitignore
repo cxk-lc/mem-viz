@@ -12,3 +12,10 @@ node_modules/
 
 # temporary verification screenshots
 out/shot-*.png
+
+# python bytecode
+__pycache__/
+*.pyc
+
+# local server runtime data (traces / sandbox work dirs)
+server/data/

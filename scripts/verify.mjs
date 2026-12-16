@@ -15,6 +15,8 @@ const expected = {
   'trace-py-traverse.json': { steps: 19, source: 'traverse_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-recursion.json': { steps: 19, source: 'recursion_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
   'trace-py-reference.json': { steps: 16, source: 'reference_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-closure.json': { steps: 26, source: 'closure_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
+  'trace-py-class.json': { steps: 21, source: 'class_demo.py', language: 'python', adapter: 'python-settrace', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8 },
 };
 
 const previews = {
@@ -27,6 +29,8 @@ const previews = {
   'trace-py-traverse.json': 'preview-py-traverse.html',
   'trace-py-recursion.json': 'preview-py-recursion.html',
   'trace-py-reference.json': 'preview-py-reference.html',
+  'trace-py-closure.json': 'preview-py-closure.html',
+  'trace-py-class.json': 'preview-py-class.html',
 };
 
 function fail(msg) {

@@ -9,9 +9,11 @@ Usage:
         --source samples/python/traverse_demo.py --out out/trace-py-traverse.json \
         [--max-steps 400] [--max-objects 200] [--timeout 10] [--verbose]
 
-Limitations (basic version): single file, traced on the main thread, only Python
-frames in the source file, primitives are int/float/bool (modelled as one 8-byte
-value slot), objects are lists / tuples / dicts / str / instances with __dict__.
+Limitations: single file, traced on the main thread, only Python frames in the
+source file; primitives are int/float/bool (modelled as one 8-byte value slot);
+heap objects cover str / list / tuple / dict / set / frozenset / instances with
+__dict__ or __slots__ / closures (function objects with __closure__ cells);
+class data attributes are collected into the static zone as "Class.attr".
 Wall-clock address values are never exposed: `id` in the trace is a logical ID
 allocated on first sight, not a real address. `meta.config` uses the teaching
 approximation documented in adapters/README.md.
@@ -27,6 +29,7 @@ import platform
 import signal
 import sys
 import time
+import types
 from datetime import datetime, timezone
 
 
@@ -100,6 +103,50 @@ class PythonTracer:
             return {"kind": "primitive", "type": "float", "value": repr(v)}
         return None
 
+    @staticmethod
+    def _instance_attrs(v: object) -> list[tuple[str, object]] | None:
+        """Instance attributes from __dict__ plus declared __slots__ (excluding dunders)."""
+        out: list[tuple[str, object]] = []
+        seen: set[str] = set()
+        try:
+            for name, val in vars(v).items():
+                if name.startswith("__"):
+                    continue
+                out.append((name, val))
+                seen.add(name)
+        except TypeError:
+            pass
+        has_slots = False
+        for cls in getattr(type(v), "__mro__", ()):
+            slots = cls.__dict__.get("__slots__")
+            if not slots:
+                continue
+            has_slots = True
+            if isinstance(slots, str):
+                slots = (slots,)
+            for name in slots:
+                if name in ("__dict__", "__weakref__") or name in seen or name.startswith("__"):
+                    continue
+                try:
+                    out.append((name, getattr(v, name)))
+                    seen.add(name)
+                except Exception:
+                    pass
+        if not out and not has_slots and not hasattr(v, "__dict__"):
+            return None
+        return out
+
+    def _is_closure(self, v: object) -> bool:
+        return inspect.isfunction(v) and bool(getattr(v, "__closure__", None))
+
+    def _is_ordinary_value(self, v: object) -> bool:
+        """Module globals / locals filter: skip modules, classes, and non-closure routines."""
+        if inspect.ismodule(v) or inspect.isclass(v):
+            return False
+        if inspect.isroutine(v):
+            return self._is_closure(v)
+        return True
+
     def _encode(self, v: object, heap: dict[str, dict]) -> dict:
         if v is None:
             return {"kind": "null"}
@@ -132,6 +179,19 @@ class PythonTracer:
                 rec["elements"] = [self._encode(e, heap) for e in v[:100]]
             return {"kind": "ref", "type": type(v).__name__, "id": oid}
 
+        if isinstance(v, (set, frozenset)):
+            oid = self._oid(v)
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": type(v).__name__, "value": "…"}
+                rec = {"id": oid, "type": type(v).__name__, "kind": "set",
+                       "length": len(v), "elements": []}
+                heap[oid] = rec
+                # sets are unordered: sort by a stable key so step-to-step diffs stay readable
+                ordered = sorted(v, key=lambda x: (type(x).__name__, repr(x)))
+                rec["elements"] = [self._encode(e, heap) for e in ordered[:100]]
+            return {"kind": "ref", "type": type(v).__name__, "id": oid}
+
         if isinstance(v, dict):
             oid = self._oid(v)
             if oid not in heap:
@@ -143,15 +203,30 @@ class PythonTracer:
                     rec["fields"].append({"name": str(k), "value": self._encode(val, heap)})
             return {"kind": "ref", "type": "dict", "id": oid}
 
+        # closures: a function object with __closure__ cells becomes a heap object whose
+        # fields are the free variables (shared cell storage), not a plain opaque function.
+        if inspect.isfunction(v) and getattr(v, "__closure__", None):
+            oid = self._oid(v)
+            ftype = "function " + v.__name__
+            if oid not in heap:
+                if len(heap) >= self.max_objects:
+                    return {"kind": "primitive", "type": "function", "value": "<" + v.__name__ + ">"}
+                rec = {"id": oid, "type": ftype, "kind": "object", "fields": []}
+                heap[oid] = rec
+                for name, cell in zip(v.__code__.co_freevars, v.__closure__ or ()):
+                    try:
+                        val = cell.cell_contents
+                    except ValueError:          # empty cell (not yet bound)
+                        continue
+                    rec["fields"].append({"name": "cell " + name, "value": self._encode(val, heap)})
+            return {"kind": "ref", "type": "function", "id": oid, "display": v.__name__ + "()"}
+
         if inspect.ismodule(v) or inspect.isclass(v) or inspect.isroutine(v):
             return {"kind": "primitive", "type": type(v).__name__,
                     "value": "<" + type(v).__name__ + ">"}
 
-        # user-defined instance with attributes
-        try:
-            attrs = vars(v)
-        except TypeError:
-            attrs = None
+        # user-defined instance: __dict__ attrs + __slots__ attrs
+        attrs = self._instance_attrs(v)
         if attrs is not None:
             oid = self._oid(v)
             if oid not in heap:
@@ -159,9 +234,7 @@ class PythonTracer:
                     return {"kind": "primitive", "type": type(v).__name__, "value": "…"}
                 rec = {"id": oid, "type": type(v).__name__, "kind": "object", "fields": []}
                 heap[oid] = rec
-                for name, val in list(attrs.items())[:40]:
-                    if name.startswith("__"):
-                        continue
+                for name, val in attrs[:40]:
                     rec["fields"].append({"name": name, "value": self._encode(val, heap)})
             return {"kind": "ref", "type": type(v).__name__, "id": oid}
 
@@ -190,7 +263,7 @@ class PythonTracer:
         for name, val in frame.f_locals.items():
             if name.startswith("__") and name.endswith("__"):
                 continue
-            if inspect.ismodule(val) or inspect.isclass(val) or inspect.isroutine(val):
+            if not self._is_ordinary_value(val):
                 continue
             out.append((name, val))
         return out
@@ -217,7 +290,20 @@ class PythonTracer:
         for name, val in g.items():
             if name.startswith("__") and name.endswith("__"):
                 continue
-            if inspect.ismodule(val) or inspect.isclass(val) or inspect.isroutine(val):
+            if inspect.isclass(val):
+                # User-defined class data attributes -> static zone as "Class.attr".
+                if getattr(val, "__module__", "") != "__main__":
+                    continue
+                for cname, cval in vars(val).items():
+                    if cname.startswith("__"):
+                        continue
+                    if (inspect.isroutine(cval) or inspect.isclass(cval) or inspect.ismodule(cval)
+                            or isinstance(cval, (property, staticmethod, classmethod,
+                                                 types.MemberDescriptorType, types.GetSetDescriptorType))):
+                        continue
+                    statics[f"{name}.{cname}"] = self._encode(cval, heap)
+                continue
+            if not self._is_ordinary_value(val):
                 continue
             statics[name] = self._encode(val, heap)
 
@@ -298,24 +384,47 @@ class PythonTracer:
                 continue
             if o.get("fields") is not None and p.get("fields") is not None:
                 old_fields = {f["name"]: f["value"] for f in p["fields"]}
+                new_names = set()
                 for f in o["fields"]:
+                    new_names.add(f["name"])
                     old = old_fields.get(f["name"])
-                    if old is not None and old != f["value"]:
+                    if old is None:
+                        # dict: new key / newly visible field
+                        evs.append(self._ev("field",
+                                            f'{o["type"]} #{o["id"]}.{f["name"]} 新增: '
+                                            f'{self._val_text(f["value"])}',
+                                            id=o["id"], field=f["name"],
+                                            to=self._val_text(f["value"])))
+                    elif old != f["value"]:
                         evs.append(self._ev("field",
                                             f'{o["type"]} #{o["id"]}.{f["name"]}: '
                                             f'{self._val_text(old)} → {self._val_text(f["value"])}',
                                             id=o["id"], field=f["name"],
                                             **{"from": self._val_text(old), "to": self._val_text(f["value"])}))
+                for name, old in old_fields.items():
+                    if name not in new_names:
+                        evs.append(self._ev("field",
+                                            f'{o["type"]} #{o["id"]}.{name} 删除（原 {self._val_text(old)}）',
+                                            id=o["id"], field=name, **{"from": self._val_text(old)}))
             if o.get("elements") is not None and p.get("elements") is not None:
-                n = min(len(o["elements"]), len(p["elements"]))
+                old_els, new_els = p["elements"], o["elements"]
+                n = min(len(old_els), len(new_els))
                 for i in range(n):
-                    a, b = p["elements"][i], o["elements"][i]
+                    a, b = old_els[i], new_els[i]
                     if a != b:
                         evs.append(self._ev("field",
                                             f'{o["type"]} #{o["id"]}[{i}]: '
                                             f'{self._val_text(a)} → {self._val_text(b)}',
                                             id=o["id"], field=str(i),
                                             **{"from": self._val_text(a), "to": self._val_text(b)}))
+                for i in range(n, len(new_els)):
+                    evs.append(self._ev("field",
+                                        f'{o["type"]} #{o["id"]} 新增元素 [{i}] = {self._val_text(new_els[i])}',
+                                        id=o["id"], field=str(i), to=self._val_text(new_els[i])))
+                for i in range(n, len(old_els)):
+                    evs.append(self._ev("field",
+                                        f'{o["type"]} #{o["id"]} 移除元素 [{i}]（原 {self._val_text(old_els[i])}）',
+                                        id=o["id"], field=str(i), **{"from": self._val_text(old_els[i])}))
 
         for oid, o in prev_heap.items():
             if oid not in {x["id"] for x in cur["heap"]}:

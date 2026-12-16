@@ -69,7 +69,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 { "id": "40", "type": "String", "kind": "string", "display": "\"Tom\"" }
 ```
 
-- 当前查看器支持三种 `kind`：`object`（字段列表）、`array`（元素列表）、`string`（单个显示值）。
+- 当前查看器支持四种 `kind`：`object`（字段列表）、`array`（长度 + 有序元素列表）、`set`（长度 + 无序元素列表，按元素格展示、不参与索引游标）、`string`（单个显示值）。
 - `id` 只需在**同一份 trace 内稳定**、全局唯一；**不是真实内存地址**（Java 用 `uniqueID()`）。C/C++ 等若要用真实地址，也放入 `id` 字符串，并建议在 `meta.config` 标注 `addressable: true` 与 `pointerBytes`。
 
 ### 事件
@@ -104,10 +104,11 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 ### 当前 Python adapter（基础版，已实现）
 
 - 位置：`adapters/python/memviz_py_adapter.py`（仅标准库，Python 3.10+）。
-- 采集：`sys.settrace` 的 `line` / `return` 事件（跳过类体帧），模块帧 + 用户函数帧一起入栈帧列表；局部变量取 `f_locals`，模块级全局变量进静态区；从栈帧/全局出发做可达性 BFS 收集 `str / list / tuple / dict / __dict__` 实例，循环引用安全；`return` 事件补齐逐帧弹栈（`return ... f(...)` 单行链也能看到逐层回收）。
+- 采集：`sys.settrace` 的 `line` / `return` 事件（跳过类体帧），模块帧 + 用户函数帧一起入栈帧列表；局部变量取 `f_locals`（3.13 含闭包自由变量），模块级全局变量进静态区；从栈帧/全局出发做可达性 BFS 收集 `str / list / tuple / dict / set / frozenset / __dict__ 实例 / __slots__ 实例 / 闭包函数`，循环引用安全；`return` 事件补齐逐帧弹栈（`return ... f(...)` 单行链也能看到逐层回收）。
+- 扩展对象：`dict` 用键作字段名（新增/删除键会发 `field` 事件）；`set/frozenset` 输出 `kind: "set"`（按 `(类型, repr)` 排序展示，新增/删除元素发 `field` 事件）；闭包函数输出 `type: "function <name>"` 对象，字段 `cell <freevar>` 指向共享 cell 值；类数据属性进静态区 `Class.attr`（方法/描述符/dunder 跳过），修改发 `static` 事件。
 - 配置（教学近似，写入 `meta.config`）：`cellBytes: 8`（64 位字）、`referenceBytes: 8`（1 格）、`objectHeaderBytes: 16`（2 格）、`arrayHeaderBytes: 32`（list 简化头，4 格）、`frameHeaderBytes: 16`（2 格）、`objectAlignment: 16`、`typeBytes: { int: 8, float: 8, bool: 8 }`。
-- 运行：`./scripts/run-python.sh traverse|recursion|reference` → `out/trace-py-*.json` + `out/preview-py-*.html`。
-- 已知限制：单文件、主线程、仅源文件内帧；`int/float` 简化为 8B 原始值槽（CPython 里它们是对象）；不支持读取闭包 cell / 生成器帧 / `__slots__` 类属性（只读 `vars(obj)`）；`id` 为首次出现顺序的逻辑 ID，不是真实地址；默认 400 步 / 200 对象 / 10 秒，超限置 `truncated: true`。
+- 运行：`./scripts/run-python.sh traverse|recursion|reference|closure|class` → `out/trace-py-*.json` + `out/preview-py-*.html`（5 个示例）。
+- 已知限制：单文件、主线程、仅源文件内帧；`int/float` 简化为 8B 原始值槽（CPython 里它们是对象）；`set` 元素顺序按排序展示、无集合语义顺序；不建模生成器帧、装饰器描述符内部；`id` 为首次出现顺序的逻辑 ID，不是真实地址；默认 400 步 / 200 对象 / 10 秒，超限置 `truncated: true`。
 
 ## 4. 接入新语言的建议顺序
 
@@ -119,7 +120,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 | 语言 | 采集机制 | 说明 |
 |---|---|---|
-| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **基础版已实现**（`adapters/python`）；引用是逻辑 ID 而非地址 |
+| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **已实现基础版**（`adapters/python`，含 dict/set/闭包/类属性）；引用是逻辑 ID 而非地址 |
 | C / C++ | GDB/MI 或 LLDB 调试器 + DWARF | 可展示真实指针地址、字节偏移、结构体布局 |
 | JavaScript / TypeScript | Node inspector / V8 堆快照或插桩 | 对象与闭包、原型链可视化 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |

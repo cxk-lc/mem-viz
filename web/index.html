@@ -69,6 +69,7 @@
     <div class="links">
       <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
       <a class="btn" href="preview-py-traverse.html">Python 遍历示例</a>
+      <a class="btn" href="ide.html">在线编程（需要运行服务）</a>
       <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
       <a class="btn" href="https://github.com/sumrainli/mem-viz">GitHub 源码</a>
     </div>
@@ -95,6 +96,16 @@
       <div class="tag">Python · 对象与引用</div>
       <div class="t">reference_demo.py</div>
       <div class="d">User("Tom", 20) 进堆、alias 指向同一对象、改字段 name / age、置 None 后对象不可达。</div>
+    </a>
+    <a class="card" href="preview-py-closure.html">
+      <div class="tag">Python · 闭包 cell</div>
+      <div class="t">closure_demo.py</div>
+      <div class="d">make_counter 返回闭包函数：每个 function 对象的 cell count 字段共享更新，两个闭包互不影响。</div>
+    </a>
+    <a class="card" href="preview-py-class.html">
+      <div class="tag">Python · 类属性 / dict / set</div>
+      <div class="t">class_demo.py</div>
+      <div class="d">Counter.total 进静态区、__slots__ 实例字段；dict 键字段更新、set 增元素都在各自容器框内。</div>
     </a>
   </div>
 
@@ -151,6 +162,8 @@ JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
 ./scripts/run-python.sh traverse    # Python → out/preview-py-traverse.html
 ./scripts/run-python.sh recursion   # Python 递归
 ./scripts/run-python.sh reference   # Python 引用/对象
+./scripts/run-python.sh closure     # Python 闭包 cell
+./scripts/run-python.sh class       # Python 类属性/dict/set
 node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code></pre>
     </div>
     <div>
@@ -159,6 +172,7 @@ node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code><
         <li><code>adapters/java/</code>：Java 适配器（纯 JDK JDI：编译 → JDWP 启动 → 单步快照 → trace JSON）</li>
         <li><code>adapters/python/</code>：Python 基础适配器（<code>sys.settrace</code> 行级追踪 + 可达性 BFS）</li>
         <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），按 <code>meta.config</code> 动态换算格宽与字节</li>
+        <li><code>server/</code> + <code>web/ide.html</code>：零依赖 Node 在线运行服务 + Docker 沙箱 + 分享链接</li>
         <li><code>samples/</code> / <code>samples/python/</code>：Java / Python 教学示例源码</li>
       </ul>
       <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/mem-viz#readme">README</a>。</p>
@@ -168,7 +182,7 @@ node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code><
   <h2>路线</h2>
   <ul>
     <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、Python adapter 基础版（sys.settrace）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按 meta.config 跨格 / 压栈弹栈与移动动画 / 数组游标）、9 份示例与对照。</li>
-    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接；完善 Python adapter（dict/set、闭包、类属性）。</li>
+    <li><strong>进行中</strong>：在线环境部署与打磨（持久化、分享过期清理、限流与账号配额）；Python adapter 继续完善（生成器、异常栈）。</li>
     <li><strong>之后</strong>：C / C++、JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>
 

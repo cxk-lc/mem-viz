@@ -40,6 +40,11 @@ jobs:
           ./scripts/run-python.sh traverse
           ./scripts/run-python.sh recursion
           ./scripts/run-python.sh reference
+          ./scripts/run-python.sh closure
+          ./scripts/run-python.sh class
 
       - name: Verify traces, previews and viewer script
         run: node scripts/verify.mjs
+
+      - name: Online IDE server integration test (local sandbox)
+        run: node server/test.mjs
