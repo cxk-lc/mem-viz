@@ -50,6 +50,27 @@
   p code, li code { background: rgba(91,157,255,.1); padding: 1px 5px; border-radius: 4px; }
   ul { padding-left: 20px; color: #c3cddd; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  /* language tabs for the online examples */
+  .tabs {
+    display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px;
+    border-bottom: 1px solid var(--line); padding-bottom: 10px;
+  }
+  .tab {
+    appearance: none; font: inherit; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 14px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel); color: #c3cddd; font-size: 14px; line-height: 1.3;
+  }
+  .tab .count {
+    font-size: 11px; color: var(--muted); background: rgba(255,255,255,.05);
+    border-radius: 999px; padding: 1px 6px; line-height: 1.5;
+  }
+  .tab:hover { border-color: #3a4a66; color: var(--text); }
+  .tab.active { background: rgba(91,157,255,.16); border-color: rgba(91,157,255,.55); color: #dbe9ff; }
+  .tab.active .count { color: #9fc0ff; background: rgba(91,157,255,.16); }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabpanel[hidden] { display: none; }
+  .panel-note { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; }
   footer { margin: 42px 0 30px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
 </style>
 </head>
@@ -81,97 +102,158 @@
   </div>
   <div class="cap">TraverseDemo 第 10 步：栈帧框内是它的变量；数组框内是数组头和连续的元素格；蓝 / 青绿 / 紫三色区分 STACK / HEAP / META。</div>
 
-  <h2>在线示例 · Python（基础版 adapter）</h2>
-  <div class="grid">
-    <a class="card" href="preview-py-traverse.html">
-      <div class="tag">Python · 列表遍历</div>
-      <div class="t">traverse_demo.py</div>
-      <div class="d">list [12,7,30,18] 求最大值与和：游标 i 在元素格间移动；1 格 = 8B，list 头 32B / 4 格。</div>
-    </a>
-    <a class="card" href="preview-py-recursion.html">
-      <div class="tag">Python · 递归</div>
-      <div class="t">recursion_demo.py</div>
-      <div class="d">fact(4) 逐层压栈到 6 帧（模块 + main + 4 层 fact），返回时逐帧弹栈、帧框残影上移消失。</div>
-    </a>
-    <a class="card" href="preview-py-reference.html">
-      <div class="tag">Python · 对象与引用</div>
-      <div class="t">reference_demo.py</div>
-      <div class="d">User("Tom", 20) 进堆、alias 指向同一对象、改字段 name / age、置 None 后对象不可达。</div>
-    </a>
-    <a class="card" href="preview-py-closure.html">
-      <div class="tag">Python · 闭包 cell</div>
-      <div class="t">closure_demo.py</div>
-      <div class="d">make_counter 返回闭包函数：每个 function 对象的 cell count 字段共享更新，两个闭包互不影响。</div>
-    </a>
-    <a class="card" href="preview-py-class.html">
-      <div class="tag">Python · 类属性 / dict / set</div>
-      <div class="t">class_demo.py</div>
-      <div class="d">Counter.total 进静态区、__slots__ 实例字段；dict 键字段更新、set 增元素都在各自容器框内。</div>
-    </a>
+  <h2>在线示例</h2>
+  <div class="tabs" role="tablist" aria-label="按语言查看在线示例">
+    <button class="tab active" type="button" role="tab" id="tab-java" data-lang="java" aria-controls="panel-java" aria-selected="true">
+      Java <span class="count">6</span>
+    </button>
+    <button class="tab" type="button" role="tab" id="tab-python" data-lang="python" aria-controls="panel-python" aria-selected="false" tabindex="-1">
+      Python <span class="count">5</span>
+    </button>
+    <button class="tab" type="button" role="tab" id="tab-c" data-lang="c" aria-controls="panel-c" aria-selected="false" tabindex="-1">
+      C <span class="count">2</span>
+    </button>
+    <button class="tab" type="button" role="tab" id="tab-js" data-lang="js" aria-controls="panel-js" aria-selected="false" tabindex="-1">
+      JavaScript <span class="count">2</span>
+    </button>
   </div>
 
-  <h2>在线示例 · C / JavaScript（基础版 adapter）</h2>
-  <div class="grid">
-    <a class="card" href="preview-c-traverse.html">
-      <div class="tag">C · malloc 数组遍历</div>
-      <div class="t">traverse_demo.c</div>
-      <div class="d">malloc int[4] 进堆、for 遍历；游标 i 移动。三区为 STACK 栈 / HEAP 堆 / <strong>DATA 静态区</strong>。</div>
-    </a>
-    <a class="card" href="preview-c-reference.html">
-      <div class="tag">C · 结构体 / 指针 / 全局区</div>
-      <div class="t">reference_demo.c</div>
-      <div class="d">结构体 User 指针、别名、字符串指针替换、全局 counter 进 DATA 静态区。</div>
-    </a>
-    <a class="card" href="preview-js-traverse.html">
-      <div class="tag">JS · 数组遍历</div>
-      <div class="t">traverse_demo.js</div>
-      <div class="d">Node Inspector 行级单步；数组元素与游标 i，模块变量 lastSum 进 <strong>GLOBAL 全局环境</strong>。</div>
-    </a>
-    <a class="card" href="preview-js-reference.html">
-      <div class="tag">JS · 对象 / Set / 全局环境</div>
-      <div class="t">reference_demo.js</div>
-      <div class="d">对象别名 user/alias、字段修改、Set 集合、模块全局 totalBirthdays 变化。</div>
-    </a>
-  </div>
+  <section class="tabpanel" role="tabpanel" id="panel-java" aria-labelledby="tab-java">
+    <p class="panel-note">适配器 <code>java-jdi</code> · 区域 <code>STACK</code> 线程栈 / <code>HEAP</code> 堆 / <code>META</code> 元空间 · 1 格 = 4B</p>
+    <div class="grid">
+      <a class="card" href="preview-traverse.html">
+        <div class="tag">数组遍历</div>
+        <div class="t">TraverseDemo</div>
+        <div class="d">int[]{12,7,30,18} 求最大值与和：游标 i 在元素格间移动，读取的值飞入 sum / max 槽。</div>
+      </a>
+      <a class="card" href="preview-recursion.html">
+        <div class="tag">递归</div>
+        <div class="t">RecursionDemo</div>
+        <div class="d">fact(4) 逐层压栈到 5 帧，返回时逐帧弹栈、回收帧容器残影上移淡出。</div>
+      </a>
+      <a class="card" href="preview-array.html">
+        <div class="tag">对象与数组</div>
+        <div class="t">ArrayDemo</div>
+        <div class="d">new int[3] 入堆、逐格写入、作为参数传入方法，看引用和数组元素怎么走。</div>
+      </a>
+      <a class="card" href="preview.html">
+        <div class="tag">引用与字段</div>
+        <div class="t">ReferenceDemo</div>
+        <div class="d">别名引用 user / alias、修改字段、static 计数、置 null 后旧字符串不可达。</div>
+      </a>
+      <a class="card" href="preview-size.html">
+        <div class="tag">真实占用 · 压缩指针开</div>
+        <div class="t">SizeDemo（默认 JVM）</div>
+        <div class="d">long / double 跨 2 格、对象头 12B / 3 格、数组头 16B / 4 格，按 JVM 实测配置推导。</div>
+      </a>
+      <a class="card" href="preview-size-nooops.html">
+        <div class="tag">真实占用 · 压缩指针关</div>
+        <div class="t">SizeDemo（-XX:-UseCompressedOops）</div>
+        <div class="d">引用变 8B / 2 格，对象头 16B / 4 格，数组头 20B / 5 格，堆扩为 5 列并出现对齐填充格。</div>
+      </a>
+    </div>
+  </section>
 
-  <h2>在线示例 · Java（JDI adapter）</h2>
-  <div class="grid">
-    <a class="card" href="preview-traverse.html">
-      <div class="tag">数组遍历</div>
-      <div class="t">TraverseDemo</div>
-      <div class="d">int[]{12,7,30,18} 求最大值与和：游标 i 在元素格间移动，读取的值飞入 sum / max 槽。</div>
-    </a>
-    <a class="card" href="preview-recursion.html">
-      <div class="tag">递归</div>
-      <div class="t">RecursionDemo</div>
-      <div class="d">fact(4) 逐层压栈到 5 帧，返回时逐帧弹栈、回收帧容器残影上移淡出。</div>
-    </a>
-    <a class="card" href="preview-array.html">
-      <div class="tag">对象与数组</div>
-      <div class="t">ArrayDemo</div>
-      <div class="d">new int[3] 入堆、逐格写入、作为参数传入方法，看引用和数组元素怎么走。</div>
-    </a>
-    <a class="card" href="preview.html">
-      <div class="tag">引用与字段</div>
-      <div class="t">ReferenceDemo</div>
-      <div class="d">别名引用 user / alias、修改字段、static 计数、置 null 后旧字符串不可达。</div>
-    </a>
-    <a class="card" href="preview-size.html">
-      <div class="tag">真实占用 · 压缩指针开</div>
-      <div class="t">SizeDemo（默认 JVM）</div>
-      <div class="d">long / double 跨 2 格、对象头 12B / 3 格、数组头 16B / 4 格，按 JVM 实测配置推导。</div>
-    </a>
-    <a class="card" href="preview-size-nooops.html">
-      <div class="tag">真实占用 · 压缩指针关</div>
-      <div class="t">SizeDemo（-XX:-UseCompressedOops）</div>
-      <div class="d">引用变 8B / 2 格，对象头 16B / 4 格，数组头 20B / 5 格，堆扩为 5 列并出现对齐填充格。</div>
-    </a>
-  </div>
+  <section class="tabpanel" role="tabpanel" id="panel-python" aria-labelledby="tab-python" hidden>
+    <p class="panel-note">适配器 <code>python-settrace</code> · 区域 <code>STACK</code> 调用栈 / <code>HEAP</code> 堆 / <code>GLOBAL</code> 全局区 · 1 格 = 8B</p>
+    <div class="grid">
+      <a class="card" href="preview-py-traverse.html">
+        <div class="tag">Python · 列表遍历</div>
+        <div class="t">traverse_demo.py</div>
+        <div class="d">list [12,7,30,18] 求最大值与和：游标 i 在元素格间移动；1 格 = 8B，list 头 32B / 4 格。</div>
+      </a>
+      <a class="card" href="preview-py-recursion.html">
+        <div class="tag">Python · 递归</div>
+        <div class="t">recursion_demo.py</div>
+        <div class="d">fact(4) 逐层压栈到 6 帧（模块 + main + 4 层 fact），返回时逐帧弹栈、帧框残影上移消失。</div>
+      </a>
+      <a class="card" href="preview-py-reference.html">
+        <div class="tag">Python · 对象与引用</div>
+        <div class="t">reference_demo.py</div>
+        <div class="d">User("Tom", 20) 进堆、alias 指向同一对象、改字段 name / age、置 None 后对象不可达。</div>
+      </a>
+      <a class="card" href="preview-py-closure.html">
+        <div class="tag">Python · 闭包 cell</div>
+        <div class="t">closure_demo.py</div>
+        <div class="d">make_counter 返回闭包函数：每个 function 对象的 cell count 字段共享更新，两个闭包互不影响。</div>
+      </a>
+      <a class="card" href="preview-py-class.html">
+        <div class="tag">Python · 类属性 / dict / set</div>
+        <div class="t">class_demo.py</div>
+        <div class="d">Counter.total 进静态区、__slots__ 实例字段；dict 键字段更新、set 增元素都在各自容器框内。</div>
+      </a>
+    </div>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>
+    <p class="panel-note">适配器 <code>c-lldb</code> · 区域 <code>STACK</code> 栈 / <code>HEAP</code> 堆 · malloc 块 / <code>DATA</code> 静态区 · 1 格 = 4B</p>
+    <div class="grid">
+      <a class="card" href="preview-c-traverse.html">
+        <div class="tag">C · malloc 数组遍历</div>
+        <div class="t">traverse_demo.c</div>
+        <div class="d">malloc int[4] 进堆、for 遍历；游标 i 移动。三区为 STACK 栈 / HEAP 堆 / <strong>DATA 静态区</strong>。</div>
+      </a>
+      <a class="card" href="preview-c-reference.html">
+        <div class="tag">C · 结构体 / 指针 / 全局区</div>
+        <div class="t">reference_demo.c</div>
+        <div class="d">结构体 User 指针、别名、字符串指针替换、全局 counter 进 DATA 静态区。</div>
+      </a>
+    </div>
+  </section>
+
+  <section class="tabpanel" role="tabpanel" id="panel-js" aria-labelledby="tab-js" hidden>
+    <p class="panel-note">适配器 <code>js-inspector</code> · 区域 <code>STACK</code> 调用栈 / <code>HEAP</code> 堆 · 对象与数组 / <code>GLOBAL</code> 全局环境 · 1 格 = 8B</p>
+    <div class="grid">
+      <a class="card" href="preview-js-traverse.html">
+        <div class="tag">JS · 数组遍历</div>
+        <div class="t">traverse_demo.js</div>
+        <div class="d">Node Inspector 行级单步；数组元素与游标 i，模块变量 lastSum 进 <strong>GLOBAL 全局环境</strong>。</div>
+      </a>
+      <a class="card" href="preview-js-reference.html">
+        <div class="tag">JS · 对象 / Set / 全局环境</div>
+        <div class="t">reference_demo.js</div>
+        <div class="d">对象别名 user/alias、字段修改、Set 集合、模块全局 totalBirthdays 变化。</div>
+      </a>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab[data-lang]'));
+      if (!tabs.length) return;
+      function select(lang, focus) {
+        tabs.forEach(function (tab) {
+          var on = tab.dataset.lang === lang;
+          tab.classList.toggle('active', on);
+          tab.setAttribute('aria-selected', on ? 'true' : 'false');
+          tab.tabIndex = on ? 0 : -1;
+          var panel = document.getElementById('panel-' + tab.dataset.lang);
+          if (panel) panel.hidden = !on;
+          if (on && focus) tab.focus();
+        });
+      }
+      tabs.forEach(function (tab, i) {
+        tab.addEventListener('click', function () { select(tab.dataset.lang); });
+        tab.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+          e.preventDefault();
+          var next = i;
+          if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+          else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+          else if (e.key === 'Home') next = 0;
+          else next = tabs.length - 1;
+          select(tabs[next].dataset.lang, true);
+        });
+      });
+      var m = location.hash.match(/lang=(java|python|c|js)/);
+      select(m ? m[1] : 'java');
+    })();
+  </script>
 
   <h2>怎么看</h2>
   <ul>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
-    <li><strong>一整块内存空间 + 三色外框</strong>：STACK 蓝、HEAP 青绿、META 紫三道外框紧贴相邻，共同围成一整块内存板；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
+    <li><strong>一整块内存空间 + 三色外框</strong>：STACK 蓝、HEAP 青绿、第三区（<code>META</code> / <code>GLOBAL</code> / <code>DATA</code>）紫三道外框紧贴相邻，共同围成一整块内存板；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
     <li><strong>块大小与区域由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域标签与列数——Java <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；不是所有语言都分“堆 / 栈 / 元空间”。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
@@ -191,7 +273,7 @@ JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
 ./scripts/run-python.sh class       # Python 类属性/dict/set
 ./scripts/run-c.sh traverse         # C malloc 数组遍历
 ./scripts/run-js.sh reference        # JS 对象/Set/全局环境
-node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code></pre>
+node scripts/verify.mjs             # 校验全部 15 份 trace 与预览（6 Java + 5 Python + 2 C + 2 JS）</code></pre>
     </div>
     <div>
       <p>管线很简单，三块各自独立：</p>
@@ -200,7 +282,7 @@ node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code><
         <li><code>adapters/python/</code> / <code>adapters/c/</code> / <code>adapters/js/</code>：Python（<code>sys.settrace</code>）、C（LLDB）、JS（Node Inspector）基础适配器</li>
         <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），按 <code>meta.config</code> 动态换算格宽与字节</li>
         <li><code>server/</code> + <code>web/ide.html</code>：零依赖 Node 在线运行服务 + Docker 沙箱 + 分享链接</li>
-        <li><code>samples/</code> / <code>samples/python/</code>：Java / Python 教学示例源码</li>
+        <li><code>samples/</code> / <code>samples/python/</code> / <code>samples/c/</code> / <code>samples/js/</code>：各语言教学示例源码</li>
       </ul>
       <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/mem-viz#readme">README</a>。</p>
     </div>
@@ -208,9 +290,9 @@ node scripts/verify.mjs             # 校验全部 9 份 trace 与预览</code><
 
   <h2>路线</h2>
   <ul>
-    <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、Python adapter 基础版（sys.settrace）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按 meta.config 跨格 / 压栈弹栈与移动动画 / 数组游标）、9 份示例与对照。</li>
+    <li><strong>已完成</strong>：Java（JDI）、Python（sys.settrace）、C（LLDB）、JavaScript（Node Inspector）四个基础 adapter、统一 trace JSON、语言无关查看器（容器嵌套 / 按 <code>meta.config</code> 跨格 / 按 <code>meta.regions</code> 区域标签与列数 / 压栈弹栈与移动动画 / 数组游标 / set 元素格）、15 份示例与对照、在线 IDE 沙箱（Python / Java）。</li>
     <li><strong>进行中</strong>：C / JS 也接入在线沙箱；在线环境部署与打磨；各 adapter 深化（Python 生成器/异常栈、C calloc/realloc、JS 闭包环境）。</li>
-    <li><strong>之后</strong>：C / C++、JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
+    <li><strong>之后</strong>：C++ / Go / Rust 等 adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>
 
   <footer>
