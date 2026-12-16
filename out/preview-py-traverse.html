@@ -91,7 +91,9 @@
     position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
     user-select: none; -webkit-user-select: none;
     background-color: #090d14;
-    /* no decorative fake cells: every visible cell is a real .pagecell in #mem */
+    /* the neutral page-cell grid stays as the memory substrate; allocations colour these cells */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='38' viewBox='0 0 60 38'%3E%3Crect x='0' y='0' width='56' height='34' rx='6' fill='rgba(120,145,190,0.055)' stroke='rgba(120,145,190,0.18)'/%3E%3C/svg%3E");
+    background-size: 60px 38px;
   }
   .canvas-stage.dragging { cursor: grabbing; }
   .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -105,11 +107,11 @@
   .zone { display: contents; }
   .zone-frame {
     position: relative; grid-row: 1 / span 2; z-index: 0; pointer-events: none;
-    border: 1.5px solid var(--zc); background: var(--zbg);
+    border: 1.5px solid var(--zc); background: transparent;
   }
   .zone-frame.first { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
   .zone-frame.last  { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
-  .zone.freezone .zone-frame { border-style: dashed; background: rgba(16, 21, 31, .72); }
+  .zone.freezone .zone-frame { border-color: rgba(138,148,167,.5); border-style: dashed; background: transparent; }
   /* slim header: only the professional region name (stats live in the tooltip / status chip) */
   .zone-head {
     grid-row: 1; z-index: 3; align-self: start;
@@ -146,10 +148,17 @@
   .cellblk .cut { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
   .cellblk .cut-h { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
 
-  /* region colours: every cell inside a zone inherits the zone's --zc and is tinted from it */
-  .cellblk.rz:not(.free):not(.pad) { background: color-mix(in srgb, var(--zc) 10%, #101824); border-color: color-mix(in srgb, var(--zc) 50%, #2b384c); }
-  .cellblk.free { align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em; }
-  .cellblk.rz.free { background: color-mix(in srgb, var(--zc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--zc) 44%, transparent); color: color-mix(in srgb, var(--zc) 55%, #cdd7e8); }
+  /* Allocated cells are the same page cells as the neutral background, now tinted by usage. */
+  .cellblk.rz:not(.free):not(.pad) {
+    background: color-mix(in srgb, var(--zc) 18%, #101824);
+    border-color: color-mix(in srgb, var(--zc) 62%, #2b384c);
+  }
+  /* Free cells keep the neutral grey substrate so the background grid remains continuous. */
+  .cellblk.free {
+    align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em;
+    background: rgba(120,145,190,.055); border-color: rgba(120,145,190,.18); color: #7f8a9e;
+  }
+  .cellblk.rz.free { background: rgba(120,145,190,.055); border-color: rgba(120,145,190,.18); color: #7f8a9e; }
   .cellblk.free span { pointer-events: none; }
   .cellblk.sel { outline: 2px solid #eaf1ff; outline-offset: 2px; z-index: 7; }
   .cell-inspector {
@@ -506,6 +515,9 @@
     var world = $('world'), stageEl = $('stage');
     if (!world || !stageEl) return;
     world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
+    // Keep the neutral background page grid aligned with the real board cells.
+    stageEl.style.backgroundSize = ((CELL_W + CELL_GAP) * view.scale) + 'px ' + ((CELL_H + CELL_GAP) * view.scale) + 'px';
+    stageEl.style.backgroundPosition = view.x + 'px ' + (view.y + (HEAD_H + CELL_GAP) * view.scale) + 'px';
     if ($('zoomVal')) $('zoomVal').textContent = Math.round(view.scale * 100) + '%';
     if (state.showLines) requestAnimationFrame(drawLines);
   }
@@ -1102,7 +1114,7 @@
       if (state.memory) {
         tip += '\n运行时最大内存上限：' + fmtBytes(state.memory.maxBytes) + '（' + state.memory.source + '）';
       }
-      tip += '\n所有格子共享同一页格坐标系：区域按页格数占用列宽，未使用的页格保留为空闲格。点击任意格子可查看页序号、存放内容与格子大小。';
+      tip += '\n灰色页格背景是统一内存底图：区域占用时把对应灰格染成区域颜色，未使用的格子保持灰色。点击任意格子可查看页序号、存放内容与格子大小。';
       status.title = tip;
     }
     var fz = document.querySelector('#mem .freezone');
