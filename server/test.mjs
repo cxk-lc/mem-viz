@@ -4,14 +4,15 @@
 //   MEMVIZ_SANDBOX=docker node server/test.mjs # real Docker sandbox (requires python image)
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { readFile, readdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 if (!process.env.MEMVIZ_SANDBOX) process.env.MEMVIZ_SANDBOX = 'local';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { createServer } = await import('./server.mjs');
-const { DEFAULT_IMAGES } = await import('./sandbox.mjs');
+const { createServer, cleanupShares } = await import('./server.mjs');
+const { DEFAULT_IMAGES, timeoutMessage } = await import('./sandbox.mjs');
 
 function hasDockerImage(image) {
   if (process.env.MEMVIZ_SANDBOX !== 'docker') return true; // local mode uses host JDK
@@ -26,6 +27,26 @@ let passed = 0;
 function ok(name) { passed++; console.log('  ok', name); }
 
 try {
+  for (const [phase,timeoutMs] of [['本地 Java 追踪',20000],['Python 容器运行',14000]]) {
+    const message = timeoutMessage({phase, timeoutMs});
+    assert(message.includes(phase) && message.includes(String(timeoutMs / 1000)));
+  }
+  ok('timeout messages report the stage and its own deadline');
+  const dir = await mkdtemp(path.join(tmpdir(),'memviz-expiry-'));
+  try {
+    const now = Date.now();
+    const dates = [new Date(now).toISOString(), new Date(now + 1000).toISOString(), null, undefined];
+    for (const [index, expiresAt] of dates.entries()) {
+      const id = String(index).padStart(12,'0');
+      await writeFile(path.join(dir, id+'.json'),JSON.stringify({id,expiresAt}));
+    }
+    await cleanupShares(dir,now);
+    assert.deepEqual((await readdir(dir)).sort(),['000000000001.json','000000000002.json','000000000003.json']);
+    ok('cleanup preserves active, permanent and legacy shares');
+  } finally {
+    await rm(dir, {recursive:true,force:true});
+  }
+
   let r = await fetch(base + '/api/health');
   assert.equal(r.status, 200);
   let j = await r.json();
@@ -67,6 +88,14 @@ try {
   assert.equal(r.status, 200);
   assert.equal((await r.json()).trace.steps.length, 19);
   ok('GET /api/traces/:id returns stored trace');
+  const storedFile = path.join(ROOT,'server','data','traces',j.id+'.json');
+  const entry = JSON.parse(await readFile(storedFile,'utf8'));
+  assert.equal(entry.expiresAt,j.expiresAt);
+  entry.expiresAt = new Date(0).toISOString();
+  await writeFile(storedFile,JSON.stringify(entry));
+  assert.equal((await fetch(base+j.shareUrl)).status,404);
+  assert.equal((await fetch(base+'/api/traces/'+j.id)).status,404);
+  ok('expired traces disappear from share and JSON routes before cleanup');
 
   r = await fetch(base + '/api/run', {
     method:'POST', headers:{'Content-Type':'application/json'},
@@ -95,12 +124,27 @@ try {
     ok('POST /api/run traces Java example (16 steps)');
     r = await fetch(base + '/api/run', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({language:'java',source:'public class Main { public static void main(String[] args) { throw new RuntimeException("测试异常"); } }'}),
+      body:JSON.stringify({language:'java',source:'public class Main { public static void main(String[] args) { System.out.println("Hello"); throw new RuntimeException("测试异常"); } }'}),
     });
     j = await r.json();
     assert.equal(r.status,422,JSON.stringify(j));
+    assert.equal(j.stdout,'Hello');
     assert.match(j.error,/测试异常/);
-    ok('Java runtime failure returns a readable error');
+    assert.equal(j.exitCode,1);
+    assert.equal(j.shareUrl,undefined);
+    ok('Java runtime failure returns stdout, error and target exit code');
+    r = await fetch(base + '/api/run', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({language:'java',source:'public class Main { public static void main(String[] args) {\nint[] a = new int[1000000];\na[0] = 7;\nSystem.out.println(a[0]);\n} }'}),
+    });
+    j = await r.json();
+    assert.equal(r.status,200,JSON.stringify(j));
+    created.push(j.id);
+    const stored = await (await fetch(base + '/api/traces/'+j.id)).json();
+    const large = stored.trace.steps.flatMap(s => s.heap).find(o => o.length===1000000);
+    assert.equal(large.elements.length,100);
+    assert.equal(j.stdout,'7');
+    ok('Java preserves array length and reads at most 100 elements');
   } else {
     console.log('  skip Java run test (docker image missing: ' + DEFAULT_IMAGES.java + ')');
   }
