@@ -607,8 +607,8 @@ const trace = {
       note: 'teaching approximation: 1 cell = 8B; JS number 64-bit; objects 16B header; Array 32B header; strings shown as heap string boxes; module-scope bindings go to the GLOBAL region',
     },
     regions: [
-      { slot: 'stack', kind: 'frames', tag: 'STACK', name: '调用栈 · 函数帧', cols: 3 },
-      { slot: 'heap', kind: 'objects', tag: 'HEAP', name: '堆 · 对象/数组/函数', cols: 4 },
+      { slot: 'stack', kind: 'frames', tag: 'STACK', name: '调用栈', cols: 3 },
+      { slot: 'heap', kind: 'objects', tag: 'HEAP', name: '堆', cols: 4 },
       { slot: 'static', kind: 'bindings', tag: 'GLOBAL', name: '全局环境', cols: 1 },
     ],
     memory: (() => {

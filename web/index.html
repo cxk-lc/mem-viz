@@ -253,10 +253,10 @@
   <h2>怎么看</h2>
   <ul>
     <li><strong>无限画布</strong>：拖拽平移、滚轮 / 双指缩放、双击适应；右上角工具栏 <code>−</code> / 百分比 / <code>＋</code> / <code>适应</code>（已分配区域）/ <code>全部</code>（含空闲区）。</li>
-    <li><strong>运行时最大内存 + 空闲区</strong>：adapter 在 <code>meta.memory</code> 上报系统 / 运行时给程序的最大内存（Java <code>-Xmx</code>、V8 <code>heap_size_limit</code>、cgroup / 物理内存）；右侧 <code>FREE</code> 区由按上限/24 划分的粗粒度空闲内存块组成（最多 24 块，高度随空闲块行数），信息条实时显示最大内存、来源、分块大小 / 块数、本步已分配 / 空闲字节与占比；各区域框高度只由自身实际格行数决定，不再互相等高。</li>
+    <li><strong>运行时最大内存 + 空闲区</strong>：adapter 在 <code>meta.memory</code> 上报系统 / 运行时给程序的最大内存（Java <code>-Xmx</code>、V8 <code>heap_size_limit</code>、cgroup / 物理内存）；右侧 <code>空闲内存</code> 区由按上限/24 划分的粗粒度空闲块组成（与已分配格子同尺寸，最多 24 块，高度随空闲块行数）；画布左上角状态条显示最大内存、本步已分配、空闲与占比（悬停可看来源、分块大小 / 块数）。各区域框高度只由自身实际格行数决定、互不等高；表头压缩为 26px 细条，只标专业名称。</li>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
     <li><strong>一整块内存空间 + 动态区域外框</strong>：区域按 <code>meta.regions</code> 声明的数量、顺序、列宽与颜色紧贴相邻，共同围成一整块内存板（不固定三区；当前各语言默认蓝 / 青绿 / 紫，也可由 adapter 改色）；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
-    <li><strong>内存模型完全由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域个数、顺序、<code>slot</code>、标签、名称、颜色、列数与渲染类型（<code>frames</code> / <code>objects</code> / <code>bindings</code>）；各区域格数按本步实际内容动态分配（不固定 64 格，无基准容量；各区域框按本步实际格行数独立定高、互不等高；空区域保留一行空闲内存块，整张无限画布与空闲区铺满内存块）——Java 第三区为 <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；查看器不写死区数与名称，1 个、2 个或 4 个区域的自定义模型同样可渲染。</li>
+    <li><strong>内存模型完全由 adapter 声明</strong>：<code>meta.config</code> 决定每格字节 / 对象头 / 帧头 / 对齐（Java、C 1 格 = 4B；Python、JS 1 格 = 8B）；<code>meta.regions</code> 决定区域个数、顺序、<code>slot</code>、标签、名称、颜色、列数与渲染类型（<code>frames</code> / <code>objects</code> / <code>bindings</code>）；各区域格数按本步实际内容动态分配（不固定 64 格，无基准容量；所有内存都按统一规格实际占格；各区域框按本步实际格行数独立定高、互不等高；表头只标专业名称；空区域保留一行空闲格，整张无限画布与空闲区都铺满内存格）——Java 第三区为 <code>META 元空间</code>、Python <code>GLOBAL 全局区</code>、C <code>DATA 静态区</code>、JS <code>GLOBAL 全局环境</code>；查看器不写死区数与名称，1 个、2 个或 4 个区域的自定义模型同样可渲染。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
 

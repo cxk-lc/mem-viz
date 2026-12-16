@@ -73,12 +73,12 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
   - `objects`：对象 / 数组 / 字符串容器（对象头 / 数组头 + 字段 / 元素格）。
   - `bindings`：竖向排列的命名值（全局 / 静态 / 寄存器等；数据可为对象映射或 `[{name,value}]`）。
 - 数据取值顺序：优先 `step.regions[slot]`（适用于任意 slot、同一 `kind` 多个区域）；否则按 `kind` 回退到旧字段 `step.frames` / `step.heap` / `step.statics`；完全没有 `meta.regions` 的旧 trace 才回退到默认三区。
-- 未给 `tag` / `name` / `cols` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、标题底色、区域底色与格子染色。
+- 未给 `tag` / `name` / `cols` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、表头底色、区域底色与格子染色。表头只显示 `name`（建议用 `线程栈 / 堆 / 元空间 / 全局区 / 静态区 / 全局环境` 这类专业名称，简洁即可），`tag` 与用量统计不再铺在表头，统计保留在悬停提示里。
 - 示例：只有寄存器和堆的语言可只声明 `[{slot:"reg",kind:"bindings"...},{slot:"heap",kind:"objects"...}]`；有多个全局表时可声明多个 `bindings` 区并用各自的 `slot` 在 `step.regions` 中取数。
 
 ### 运行时最大内存（`meta.memory`）
 
-- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大可用内存**（字节），不是固定 64 格或任意常量。查看器按 `本步已分配字节 = 全部区域实际占用格数 × cellBytes` 计算，并画出 `FREE 空闲 · 未分配` 区（粗粒度空闲块网格：`1 块 ≈ ceil(maxBytes / 24)`、最多 24 块，区域高度由空闲块行数决定）显示 `maxBytes`、`空闲 = max(0, maxBytes − 已分配)`、已用占比、分块大小与来源 `source`。
+- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大可用内存**（字节），不是固定 64 格或任意常量。查看器按 `本步已分配字节 = 全部区域实际占用格数 × cellBytes` 计算，并画出 `空闲内存` 区（粗粒度空闲块网格，与已分配格同尺寸：`1 块 ≈ ceil(maxBytes / 24)`、最多 24 块，区域高度由空闲块行数决定）；画布左上角状态条显示 `maxBytes`、本步已分配、`空闲 = max(0, maxBytes − 已分配)` 与已用占比，状态条提示里附带来源 `source`、分块大小与块数。
 - 建议探测方式（当前实现）：
   - Java：`-XX:+PrintFlagsFinal` 的 `MaxHeapSize`（与目标相同 JVM 参数），缺失时 `Runtime.maxMemory()`。
   - Python / C：cgroup v2 `memory.max` → cgroup v1 `memory.limit_in_bytes` → `RLIMIT_AS` → `sysconf` 物理内存（Docker 中自动反映容器内存限额）。
@@ -146,7 +146,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 - 位置：`adapters/c/memviz_c_adapter.py`（CLI 包装器，`cc -g -O0` 编译）+ `adapters/c/trace_lldb.py`（在 LLDB 内执行的驱动）。
 - 采集：对源码每一行创建 LLDB 断点；在 `malloc` 上设断点记录请求字节数，`StepOut` 读取返回地址登记为 malloc 块；每行暂停读取栈帧参数/已声明局部变量、全局/静态变量、指针指向的 malloc 块/字符串并编码；逐行 diff 产出事件。
-- 区域：`STACK 栈·栈帧与局部变量`（cols 3，帧头 16B/4 格自动扩为 4 列）、`HEAP 堆·malloc 块`（cols 4）、`DATA 静态区`（cols 1）。
+- 区域：`栈`（cols 3，帧头 16B/4 格自动扩为 4 列）、`堆`（cols 4）、`静态区`（cols 1）。
 - 配置：`cellBytes 4`、`referenceBytes 8`、`objectHeaderBytes 16`（malloc 块头）、`arrayHeaderBytes 16`、`frameHeaderBytes 16`、`objectAlignment 16`、`typeBytes {char:1, short:2, int:4, long:8, float:4, double:8, bool:1, pointer:8}`。
 - 运行：`./scripts/run-c.sh traverse|reference`。
 - 已知限制：单文件；需要 `cc`/`clang` 与 LLDB（含 Python 脚本支持）；只跟踪 `malloc`；x86-64 / arm64；局部/全局聚合变量展开为 `name.field` / `name[i]` 槽位；同一行声明在下一步才可见。
@@ -155,7 +155,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 - 位置：`adapters/js/memviz_js_adapter.mjs`（Node 18+，零依赖）。
 - 采集：子进程 `node --inspect-brk` 运行源码，adapter 通过 CDP WebSocket 附着；`Debugger.stepInto` 逐行暂停并跳过 Node 内部脚本帧；读取 callFrames 的 local/block 作用域与底层 CommonJS 模块作用域；页面内编码器用 WeakMap/Map 分配稳定逻辑 ID，递归编码原始值、字符串、数组、Set、Map、Date、RegExp、Error、函数与普通对象；`return`/调用通过帧数变化发事件。
-- 区域：`STACK 调用栈·函数帧`（cols 3）、`HEAP 堆·对象/数组/函数`（cols 4）、`GLOBAL 全局环境`（cols 1，顶层模块数据绑定；模块函数声明跳过）。
+- 区域：`调用栈`（cols 3）、`堆`（cols 4）、`全局环境`（cols 1，顶层模块数据绑定；模块函数声明跳过）。
 - 配置：`cellBytes 8`、`referenceBytes 8`、`objectHeaderBytes 16`、`arrayHeaderBytes 32`、`frameHeaderBytes 16`、`objectAlignment 8`、`typeBytes {int:8, float:8, boolean:4, undefined:4, bigint:8, symbol:4}`。
 - 运行：`./scripts/run-js.sh traverse|reference`。
 - 已知限制：单文件 CommonJS 风格脚本；标准 Inspector 不暴露闭包环境（函数显示为堆对象）；getter 属性跳过；Map 键字符串化；主线程。

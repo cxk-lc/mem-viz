@@ -607,8 +607,8 @@ class PythonTracer:
             "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
             "config": self.model.config,
             "regions": [
-                {"slot": "stack", "kind": "frames", "tag": "STACK", "name": "调用栈 · 函数帧", "cols": 3},
-                {"slot": "heap", "kind": "objects", "tag": "HEAP", "name": "堆 · 对象与容器", "cols": 4},
+                {"slot": "stack", "kind": "frames", "tag": "STACK", "name": "调用栈", "cols": 3},
+                {"slot": "heap", "kind": "objects", "tag": "HEAP", "name": "堆", "cols": 4},
                 {"slot": "static", "kind": "bindings", "tag": "GLOBAL", "name": "全局区", "cols": 1},
             ],
             "memory": detect_runtime_memory(),

@@ -202,7 +202,7 @@ public class Tracer {
         meta.put("adapter", "java-jdi");
         List<Map<String, Object>> regions = new ArrayList<>();
         regions.add(region("stack", "frames", "STACK", "线程栈", 3));
-        regions.add(region("heap", "objects", "HEAP", "堆 · 对象与数组", 4));
+        regions.add(region("heap", "objects", "HEAP", "堆", 4));
         regions.add(region("static", "bindings", "META", "元空间", 1));
         meta.put("regions", regions);
         meta.put("stepCount", steps.size());
