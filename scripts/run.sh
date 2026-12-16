@@ -26,13 +26,13 @@ fi
 TRACE="$OUT/trace${TRACE_BASE}.json"
 PREVIEW="$OUT/preview${PREVIEW_BASE}.html"
 
-mkdir -p "$OUT/tracer-classes"
-javac --add-modules jdk.jdi -encoding UTF-8 -d "$OUT/tracer-classes" $(find "$ROOT/tracer/src" -name '*.java')
+mkdir -p "$OUT/adapter-classes"
+javac --add-modules jdk.jdi -encoding UTF-8 -d "$OUT/adapter-classes" $(find "$ROOT/adapters/java/src" -name '*.java')
 
 EXTRA=()
 if [ -n "${JVM_ARGS:-}" ]; then EXTRA+=(--jvm-args "$JVM_ARGS"); fi
 
-java --add-modules jdk.jdi -cp "$OUT/tracer-classes" memviz.Tracer \
+java --add-modules jdk.jdi -cp "$OUT/adapter-classes" memviz.Tracer \
   --source "$ROOT/samples/$SAMPLE.java" \
   --out "$TRACE" \
   --max-steps "${MAX_STEPS:-400}" \

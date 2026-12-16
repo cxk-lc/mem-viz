@@ -1,0 +1,116 @@
+# Adapter 契约（多语言接入）
+
+MemViz 的核心约定是：**追踪器（adapter）与查看器（viewer）只通过一份 trace JSON 通信**。
+查看器不 import 任何语言实现、不执行用户代码，只消费 `meta + steps`；因此接入一门新语言 = 新增一个 `adapters/<lang>/` 目录，产出同样结构的 JSON。
+
+## 1. CLI 约定（推荐）
+
+```
+memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专属参数]
+```
+
+- 退出码 `0`：成功，`--out` 写出完整 trace JSON（UTF-8）。
+- 退出码非 `0`：编译 / 语法 / 运行时失败，诊断信息写到 stderr（建议同时输出 JSON 诊断，供 Web 端回显行号）。
+- 不要依赖 `viewer/` 目录；adapter 应可独立运行。
+
+## 2. Trace JSON 结构
+
+```jsonc
+{
+  "meta": {
+    "mainClass": "Main",          // 入口：类名 / 模块名 / 脚本名
+    "stepCount": 16,              // 必须等于 steps.length
+    "truncated": false,           // 超过步数上限时为 true
+    "source": "…完整源码…",       // 查看器左侧源码区直接展示
+    "generatedAt": "2026-…Z",     // ISO-8601，可选
+    "config": {
+      "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
+      "referenceBytes": 4,        // 引用 / 指针宽度（字节）
+      "objectHeaderBytes": 12,    // 对象头字节
+      "arrayHeaderBytes": 16,     // 数组 / slice 头字节
+      "objectAlignment": 8,       // 对象对齐（字节），未用尽的尾格显示“对齐 填充”
+      "typeBytes": { "long": 8, "double": 8, "int": 4, "short": 2, "byte": 1, "char": 2, "boolean": 1 },
+      "compressedOops": true,     // Java 兼容字段，可省略；省略时按 referenceBytes 推断
+      "arch": "64", "endianness": "little"
+    }
+  },
+  "steps": [ {
+    "index": 0,
+    "line": 6,                    // 当前源码行（“即将执行这一行之前”的状态）
+    "cls": "Main",
+    "method": "main",
+    "frames": [ {                 // frames[0] = 当前栈顶帧；查看器按 main → callee 自上而下排
+      "class": "Main", "method": "main", "line": 6,
+      "locals": [ { "name": "args", "value": <Value> } ]
+    } ],
+    "heap": [ <HeapObject> ],     // 当前可达对象（含数组 / 字符串等）
+    "statics": { "Main.count": <Value> },
+    "events": [ { "type": "…", "text": "人类可读的一句话", "…": "可选字段" } ]
+  } ]
+}
+```
+
+### Value
+
+| kind | 形状 | 示例 |
+|---|---|---|
+| `primitive` | `{ "kind": "primitive", "type": "int", "value": "42" }` | `value` 用字符串，避免精度 / 格式化问题 |
+| `ref` | `{ "kind": "ref", "type": "User", "id": "41", "display": "User" }` | `id` 必须是 `heap[].id` 中存在的稳定逻辑 ID；`display` 可选 |
+| `null` / 空引用 | `{ "kind": "null" }` | Python `None`、JS `null` 等 |
+
+### HeapObject
+
+```jsonc
+{ "id": "41", "type": "User", "kind": "object", "fields": [ { "name": "name", "value": <Value> } ] }
+{ "id": "38", "type": "int[]", "kind": "array", "length": 4, "elements": [ <Value>, … ] }
+{ "id": "40", "type": "String", "kind": "string", "display": "\"Tom\"" }
+```
+
+- 当前查看器支持三种 `kind`：`object`（字段列表）、`array`（元素列表）、`string`（单个显示值）。
+- `id` 只需在**同一份 trace 内稳定**、全局唯一；**不是真实内存地址**（Java 用 `uniqueID()`）。C/C++ 等若要用真实地址，也放入 `id` 字符串，并建议在 `meta.config` 标注 `addressable: true` 与 `pointerBytes`。
+
+### 事件
+
+`events[].type` 建议使用：
+
+- `call` / `return`：压栈 / 弹栈（查看器据此做新帧落入 / 旧帧残影动画）
+- `local`：局部变量变化（`{ frame, name, from, to }`，其中 `frame` 是 `frames` 下标）
+- `field`：对象字段变化（`{ id, field, from, to }`）
+- `static`：静态 / 全局变量变化（`{ name, from, to }`）
+- `new`：新对象进入堆（`{ id }`，就地高亮新容器）
+- `gc`：对象变为不可达（`{ id }`；是“可达性推断”，不要求真实 GC 触发）
+- `step`：其他无专属动画的步骤说明
+
+`text` 会显示在查看器底部的事件条里，写清楚“这一步发生了什么”。
+
+### 不变量（验证脚本与查看器依赖）
+
+1. `meta.stepCount === steps.length`；`meta.truncated` 标明是否因达到上限截断。
+2. 每一步的 `frames` 至少 1 帧；`frames[0]` 是当前执行帧（栈顶）。
+3. 每个 `ref` 的 `id` 要么出现在同一步 `heap` 中，要么该对象已在更早的帧中出现（可达性由 adapter 负责，BFS 覆盖栈帧 locals / `this`、静态字段、对象字段和数组元素）。
+4. 可选的 `meta.config.typeBytes` 用字节声明各原始类型宽度；查看器按 `ceil(typeBytes / cellBytes)` 换算跨格数（未声明时 `long` / `double` 兜底 2 格，其余 1 格；1 格 = 4B）。
+5. 步数、单步对象数、数组元素数、字段数应有上限（当前 Java adapter 默认 400 步 / 200 对象 / 100 元素 / 40 字段），避免 trace 过大。
+
+## 3. 当前 Java adapter（示例实现）
+
+- 位置：`adapters/java/src/memviz/`（`Tracer`、`Snapshotter`、`Json` 等，无第三方依赖）。
+- 采集：JDK JDI（JDWP attach、`MethodEntry` 后 `StepRequest(STEP_LINE, STEP_INTO)`、快照 `locals / this` + 可达堆图 + 静态字段、前后快照 diff）。
+- 配置：执行 `java -XX:+PrintFlagsFinal -version`（与目标相同参数）读取 `UseCompressedOops / UseCompressedClassPointers / ObjectAlignmentInBytes` 后写入 `meta.config`。
+- 运行：`./scripts/run.sh <示例>`（编译 adapter → 采集 `out/trace-*.json` → `viewer/build-preview.mjs` 生成自包含预览）。
+
+## 4. 接入新语言的建议顺序
+
+1. 先实现“单步快照 + 变量 / 引用 / 堆图”跑通一份 `trace.json`，用 `node viewer/build-preview.mjs <trace.json> <out.html>` 直接在查看器里看效果。
+2. 补 `call / return / local / field / new / gc` 事件与 `meta.config.typeBytes` / 对齐等尺寸配置。
+3. 在 `scripts/verify.mjs` 与 `.github/workflows/ci.yml` 加入该语言的示例校验；在 `web/index.html` 与 README 增加入口。
+
+### 候选实现路径（待做）
+
+| 语言 | 采集机制 | 说明 |
+|---|---|---|
+| Python | `sys.settrace` + 帧 locals / `id()` / `gc.get_referents` | 最快补齐多语言；引用是对象 ID 而非地址 |
+| C / C++ | GDB/MI 或 LLDB 调试器 + DWARF | 可展示真实指针地址、字节偏移、结构体布局 |
+| JavaScript / TypeScript | Node inspector / V8 堆快照或插桩 | 对象与闭包、原型链可视化 |
+| 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
+
+> 已知的查看器泛化待办：静态区目前固定 1 列 8 格、`typeBytes` 是可选补充字段、地址展示（C 指针地址 vs Java 逻辑 `#id`）的 UI 尚未区分；新语言 adapter 可按现有字段先跑通，再一起把这些差异做成通用能力。

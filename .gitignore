@@ -5,7 +5,7 @@
 *.swp
 
 # build / runtime output
-out/tracer-classes/
+out/adapter-classes/
 *.class
 *.log
 node_modules/

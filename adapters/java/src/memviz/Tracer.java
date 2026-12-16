@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
 /**
  * CLI entry point of the tracer.
  *
- * Usage: java --add-modules jdk.jdi -cp out/tracer-classes memviz.Tracer \
+ * Usage: java --add-modules jdk.jdi -cp out/adapter-classes memviz.Tracer \
  *          --source samples/ReferenceDemo.java --out out/trace.json [--class Main] [--max-steps 400]
  *
  * It compiles the source, launches it under JDWP, attaches through JDI,

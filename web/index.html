@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>java-mem-viz · Java 内存可视化</title>
+<title>MemViz · 运行时内存可视化</title>
 <style>
   :root {
     --bg: #0b0e14; --panel: #141a24; --panel2: #1a2230; --line: #273042;
@@ -56,26 +56,29 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="kicker">Java runtime memory visualizer</div>
-    <h1>java-mem-viz · Java 内存可视化</h1>
+    <div class="kicker">Polyglot runtime memory visualizer</div>
+    <h1>MemViz · 多语言运行时内存可视化</h1>
     <p class="lead">
-      用真实执行追踪（JDI）把每一步的栈帧、堆对象、引用与静态区画成可交互的 <strong>64 格内存板</strong>：
-      看栈帧如何压栈 / 弹栈、变量和数组元素怎样“装进”各自的分配块、值如何沿格子移动、对象何时不可达。
-      面向计算机系统课学生与 Java 初学教学。
+      一个语言无关的内存可视化内核：各语言 adapter 输出同一份 trace JSON，查看器把每一步的栈帧、堆对象、
+      引用与静态区画成可交互的 <strong>64 格内存板</strong>。看栈帧如何压栈 / 弹栈、变量和数组元素怎样“装进”各自的分配块、
+      值如何沿格子移动、对象何时不可达。面向计算机系统课学生与编程初学者。
+    </p>
+    <p class="lead" style="font-size:14px;margin-top:6px">
+      当前已接入首个 adapter：<strong>Java（JDI 真实执行追踪）</strong>；Python / C / JavaScript 等 adapter 按 <code>adapters/README.md</code> 的契约接入。
     </p>
     <div class="links">
       <a class="btn primary" href="preview-traverse.html">打开数组遍历示例 →</a>
       <a class="btn" href="preview-recursion.html">递归压栈 / 弹栈</a>
-      <a class="btn" href="https://github.com/sumrainli/java-mem-viz">GitHub 源码</a>
+      <a class="btn" href="https://github.com/sumrainli/memviz">GitHub 源码</a>
     </div>
   </header>
 
   <div class="shot">
-    <img src="screenshot.svg" alt="java-mem-viz 内存板截图：左侧栈帧容器、中间堆对象与数组容器、右侧静态区">
+    <img src="screenshot.svg" alt="memviz 内存板截图：左侧栈帧容器、中间堆对象与数组容器、右侧静态区">
   </div>
   <div class="cap">TraverseDemo 第 10 步：栈帧框内是它的变量；数组框内是数组头和连续的元素格；蓝 / 青绿 / 紫三色区分 STACK / HEAP / META。</div>
 
-  <h2>在线示例（无需安装）</h2>
+  <h2>在线示例（当前 adapter：Java）</h2>
   <div class="grid">
     <a class="card" href="preview-traverse.html">
       <div class="tag">数组遍历</div>
@@ -121,8 +124,8 @@
   <div class="two">
     <div>
       <p>依赖：JDK 17+（CI 使用 21，开发用 25）、Node 18+（仅生成内嵌预览）。</p>
-<pre><code>git clone https://github.com/sumrainli/java-mem-viz.git
-cd java-mem-viz
+<pre><code>git clone https://github.com/sumrainli/memviz.git
+cd memviz
 ./scripts/run.sh                    # ReferenceDemo
 ./scripts/run.sh RecursionDemo      # → out/preview-recursion.html
 JVM_ARGS="-XX:-UseCompressedOops" ./scripts/run.sh SizeDemo nooops
@@ -131,24 +134,24 @@ node scripts/verify.mjs             # 校验所有 trace 与预览</code></pre>
     <div>
       <p>管线很简单，三块各自独立：</p>
       <ul>
-        <li><code>tracer/</code>：纯 JDK 的 JDI 追踪器，编译 → JDWP 启动 → 单步快照 → trace JSON</li>
-        <li><code>viewer/</code>：单文件查看器（内存板 + 动画 + 时间轴），可内嵌 trace 导出</li>
-        <li><code>samples/</code>：教学示例源码</li>
+        <li><code>adapters/java/</code>：首个适配器，纯 JDK 的 JDI 追踪器，编译 → JDWP 启动 → 单步快照 → trace JSON</li>
+        <li><code>viewer/</code>：语言无关的单文件查看器（内存板 + 动画 + 时间轴），消费统一 trace JSON</li>
+        <li><code>samples/</code>：Java 教学示例源码</li>
       </ul>
-      <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/java-mem-viz#readme">README</a>。</p>
+      <p>细节、trace schema 与已知限制见 <a href="https://github.com/sumrainli/memviz#readme">README</a>。</p>
     </div>
   </div>
 
   <h2>路线</h2>
   <ul>
-    <li><strong>已完成</strong>：JDI 真实追踪、统一 trace JSON、内存板查看器（容器嵌套 / 真实配置跨格 / 压栈弹栈与移动动画 / 数组游标）、6 份示例与对照。</li>
-    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行 Java、Docker 沙箱、编译错误回显、分享 trace 链接。</li>
-    <li><strong>之后</strong>：更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
+    <li><strong>已完成</strong>：Java adapter（JDI 真实追踪）、统一 trace JSON、语言无关的内存板查看器（容器嵌套 / 按真实配置跨格 / 压栈弹栈与移动动画 / 数组游标）、6 份示例与对照。</li>
+    <li><strong>进行中</strong>：Web 在线环境——浏览器内编辑并运行代码、Docker 沙箱、编译错误回显、分享 trace 链接；完善 adapter 契约与多语言目录。</li>
+    <li><strong>之后</strong>：Python / C / JavaScript adapter、更多主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）、VS Code 扩展薄壳。</li>
   </ul>
 
   <footer>
-    MIT License · <a href="https://github.com/sumrainli/java-mem-viz">sumrainli/java-mem-viz</a> ·
-    教学近似模型：块大小由真实 JVM 配置推导，但 <code>#id</code> 是 JDI uniqueID，不是真实内存地址。
+    MIT License · <a href="https://github.com/sumrainli/memviz">sumrainli/memviz</a> ·
+    统一 trace 模型：语言无关 · 教学近似（块大小由真实 JVM 配置推导；<code>#id</code> 是 JDI uniqueID，不是真实内存地址）。
   </footer>
 </div>
 </body>
