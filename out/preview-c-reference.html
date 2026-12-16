@@ -148,11 +148,17 @@
   .cellblk .cut { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
   .cellblk .cut-h { position: absolute; left: 4px; right: 4px; height: 0; border-top: 1px dashed rgba(255,255,255,.13); pointer-events: none; }
 
-  /* Allocated cells are the same page cells as the neutral background, now tinted by usage. */
+  /* Allocated = the SAME background cell, recoloured with the region colour.
+     No extra widget, shadow or inset block: only the fill/stroke of the cell changes. */
   .cellblk.rz:not(.free):not(.pad) {
-    background: color-mix(in srgb, var(--zc) 18%, #101824);
-    border-color: color-mix(in srgb, var(--zc) 62%, #2b384c);
+    background: var(--zc); border-color: var(--zc); color: #f4f8ff;
   }
+  .cellblk.rz:not(.free):not(.pad) .b-top,
+  .cellblk.rz:not(.free):not(.pad) .b-sub,
+  .cellblk.rz:not(.free):not(.pad) .b-name,
+  .cellblk.rz:not(.free):not(.pad) .b-main,
+  .cellblk.rz:not(.free):not(.pad) .b-center,
+  .cellblk.rz:not(.free):not(.pad) .chip { color: rgba(244,248,255,.94); }
   /* Free cells keep the neutral grey substrate so the background grid remains continuous. */
   .cellblk.free {
     align-items: center; justify-content: center; font-size: 9.5px; letter-spacing: .08em;
@@ -176,26 +182,20 @@
   .ci-v { flex: 1; min-width: 0; color: #dce6f4; font-size: 12px; word-break: break-word; }
   .ci-note { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--line); color: #8391a8; font-size: 10.5px; line-height: 1.5; }
 
-  .cellblk.objblk { border-left: 3px solid var(--oc, var(--line)); }
-  .cellblk.ohead { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .cellblk.objblk, .cellblk.ohead { /* no extra left bar / inset frame: still one recoloured page cell */ }
   .cellblk.pad { background: rgba(255,255,255,.03); border: 1px dashed rgba(255,255,255,.2); color: var(--muted); }
 
-  .cellblk.fhead { background: color-mix(in srgb, var(--zc) 24%, #101824); border-color: color-mix(in srgb, var(--zc) 72%, #ffffff); }
-  .cellblk.fhead.cur { background: color-mix(in srgb, var(--zc) 36%, #101824); border-color: color-mix(in srgb, var(--zc) 55%, #ffffff); box-shadow: 0 0 0 1px color-mix(in srgb, var(--zc) 45%, transparent); }
-  .fhead .b-sub { color: #b9cdea; }
+  .cellblk.fhead { background: var(--zc); border-color: var(--zc); }
+  .cellblk.fhead.cur { background: color-mix(in srgb, var(--zc) 88%, #ffffff); border-color: #eaf1ff; }
 
-  /* state highlights (declared after region colours so they win) */
-  .cellblk.changed { background: rgba(242,184,75,.17); border-color: var(--amber); border-left-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
-  .cellblk.newslot { background: rgba(69,201,124,.13); border-color: rgba(69,201,124,.62); border-left-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+  /* state highlights: still just a recoloured cell, not an inset badge */
+  .cellblk.changed { background: color-mix(in srgb, var(--amber) 72%, var(--zc)); border-color: var(--amber); }
+  .cellblk.newslot { background: color-mix(in srgb, var(--green) 66%, var(--zc)); border-color: var(--green); }
   @keyframes framePush { from { opacity: 0; transform: translateY(-16px) scale(.96); } to { opacity: 1; transform: none; } }
   @keyframes heapIn { 0% { opacity: 0; transform: translateY(-14px) scale(.94); } 65% { opacity: 1; transform: translateY(2px) scale(1.01); } 100% { opacity: 1; transform: none; } }
 
-  .ecell.cursor { border-color: #9fc2ff; background: rgba(91,157,255,.28); box-shadow: 0 0 0 2px rgba(140,185,250,.6); overflow: visible; z-index: 3; }
-  .ecell.cursor::before {
-    content: attr(data-cursor); position: absolute; left: 50%; top: -19px; transform: translateX(-50%);
-    background: #16233a; border: 1px solid rgba(140,185,250,.8); color: #bcd4ff;
-    font-size: 10px; line-height: 1.45; padding: 0 5px; border-radius: 4px; white-space: nowrap; z-index: 5;
-  }
+  .ecell.cursor { border-color: #dbe8ff; z-index: 3; }
+  /* cursor position is indicated by the cell colour, not by a floating sticker */
   .cellblk.hl { outline: 2px solid var(--oc, #bcd4ff); outline-offset: 2px; z-index: 6; }
 
   .b-top { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 8.5px; color: var(--muted); line-height: 1.25; }
@@ -206,25 +206,19 @@
   .b-val { display: flex; align-items: center; min-width: 0; }
   .b-center { font-size: 10px; color: var(--muted); display: flex; align-items: center; justify-content: center; flex: 1; }
 
+  /* cell text is printed directly on the coloured background cell — no inner widgets */
   .fpos, .sl, .stype, .ssz, .blkpos, .newtag {
-    flex: none; font-size: 9px; line-height: 1.5; padding: 0 4px; border-radius: 4px;
-    white-space: nowrap; border: 1px solid rgba(255,255,255,.12); color: var(--muted); background: rgba(10,14,22,.5);
+    flex: none; font-size: 9px; line-height: 1.5; white-space: nowrap; color: inherit;
   }
-  .fpos { color: #bcd4ff; background: rgba(91,157,255,.18); border-color: rgba(140,185,250,.5); }
-  .stype { color: #c3cde0; }
-  .ssz { margin-left: auto; color: #a9bcd6; }
-  .blkpos { color: #dfe7f3; }
-  .newtag { color: #9ce7bc; border-color: rgba(69,201,124,.5); background: rgba(69,201,124,.14); }
-  .otype-note { color: var(--muted); font-size: 10px; margin-left: 3px; }
+  .ssz { margin-left: auto; }
+  .otype-note { color: inherit; font-size: 10px; margin-left: 3px; opacity: .82; }
 
   .chip {
     display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    background: rgba(10,14,22,.62); border: 1px solid rgba(255,255,255,.16); border-radius: 6px;
-    padding: 1px 6px; font-size: 11.5px; color: #e4ebf6;
+    font-size: 11.5px; color: inherit;
   }
-  .chip.ref { border-color: var(--oc, #5b9dff); color: #e6eefb; }
-  .chip.ref::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--oc, #5b9dff); margin-right: 5px; }
-  .chip.null { color: var(--muted); }
+  .chip.ref::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; margin-right: 4px; }
+  .chip.null { opacity: .72; }
 
   .fx-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 70; overflow: visible; }
   .fly-token {
