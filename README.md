@@ -1,19 +1,34 @@
 # MemViz · 多语言运行时内存可视化
 
-一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，语言无关的查看器再把每一步的**栈帧、堆对象、引用与静态区**画成可交互的**无限画布内存板**：格数按实际占用动态分配，并对照运行时上报的最大内存显示已分配与空闲区域。目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在哪里、属于谁、每一步怎么变。
+一个**语言无关**的运行时内存可视化内核：各语言的 **adapter** 把真实执行过程转成同一份 trace JSON，  
+查看器再把它重放成一条**按虚拟地址排列的线性内存板**：代码段 / 数据段固定在低地址，堆向高地址增长，栈从高地址向低地址增长。  
+页面被真实分配、释放、复用，按需换入换出，并按引用可达性回收对象。  
+目标用户是计算机系统课学生与编程初学者，用来直观看到变量 / 对象在内存中的位置、归属、生命周期与每一步变化。
 
-- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关；**单个格子 = 操作系统内存管理最小单位（内存页）**：adapter 用 `os.sysconf('SC_PAGE_SIZE')` / `getconf PAGESIZE` 探测（Linux 常见 4 KiB，macOS arm64 16 KiB），写入 `meta.config.cellBytes` / `pageBytes` 并标注 `cellUnit: "页"`；payload 字节仍由 `referenceBytes / objectHeaderBytes / arrayHeaderBytes / frameHeaderBytes / typeBytes` 给出，查看器按 `ceil(字节 / 页大小)` 换算占用格数。按 `meta.regions` 适配不同语言的内存模型（各区域按实际占用动态分配格数；schema 见下文）。
+- **统一模型**：`Region / Frame / Variable / Object / Event`，与语言无关。  
+  **单个格子 = 操作系统内存管理最小单位（内存页）**：adapter 用 `os.sysconf('SC_PAGE_SIZE')` / `getconf PAGESIZE` 探测（Linux 常见 4 KiB，macOS arm64 16 KiB），写入 `meta.config.cellBytes` / `pageBytes` 并标注 `cellUnit: "页"`。  
+  payload 字节仍由 `referenceBytes / objectHeaderBytes / arrayHeaderBytes / frameHeaderBytes / typeBytes` 给出，查看器按 `ceil(字节 / 页大小)` 换算占用格数；按 `meta.regions` 适配不同语言的内存模型（schema 见下文）。
 - **已接入 adapter（15 份示例）**：
   - **Java**（`adapters/java`，JDK JDI 真实执行追踪）——6 份示例；
   - **Python（基础版）**（`adapters/python`，`sys.settrace` 行级追踪 + 可达性 BFS）——5 份示例（遍历、递归、引用与对象、闭包 cell、类属性 / `__slots__` / dict / set）；
   - **C（基础版）**（`adapters/c`，LLDB 行断点 + `malloc` 断点）——2 份示例（`malloc` 数组遍历 / 结构体指针、别名、字符串、全局变量）；
   - **JavaScript（基础版）**（`adapters/js`，Node.js Inspector 子进程单步）——2 份示例（数组遍历与游标 / 对象、Set、模块全局环境）。
-- **无限画布 + 内存页格子 + 点击查看**：查看器是可拖拽平移、滚轮 / 双指缩放、双击适应的无限画布；**画布容量 = 本次运行期间系统实际分配的页数峰值**（每步所有区域实际占用页数之和，取全 trace 最大值），右侧 `空闲内存` 区显示 `峰值 − 本步已用` 个真实空闲页格，每步分配变化时自动增减；左上角状态条显示 `1 页 = 16.0 KB · 峰值分配 N 页 · 本步已用 M 页 · 空闲 K 页`，运行时/系统上限（`meta.memory`：Java `-Xmx`、V8 `heap_size_limit`、cgroup/物理内存）保留在提示中。**点击任意格子**（变量/帧头/对象头/字段/数组元素/静态项/空闲格/对齐填充）弹出详情：存放内容、格子大小（1 页 = OS 页大小）、所在区域。所有内存格统一 58px 高、4px 间距，区域框高只由本步实际占用的格行数决定；**区域表头是 26px 细条，只写专业名称**（线程栈 / 堆 / 元空间 / 全局区 / 静态区 / 全局环境 / 空闲内存）。
-- **内存模型完全由 adapter 驱动（不是固定三区）**：区域数量、顺序、`slot` 标识、标签、名称、配色、列数和渲染类型全部由 adapter 在 `meta.regions` 中声明（**不设固定格数/基准容量**，每个区域的格数按该步实际内容动态分配），查看器不再写死 `stack / heap / static` 或固定配色；没有区域数量/顺序限制、也不再强制补全 `stack` / `heap`（只声明 1 个或 4 个、换顺序、换配色均可）。当前四个 adapter 都声明了 3 个区域，但第三区语义不同：Java `META 元空间`、Python `GLOBAL 全局区`、C `DATA 静态区`、JS `GLOBAL 全局环境`。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
+- **真实运行逻辑模拟**：查看器把 trace 重放到单一虚拟地址空间：代码段 / 数据段固定、堆从低地址向上分配、栈从高地址向下压帧。  
+  释放的堆页进入空闲链表并被后续对象优先复用；首次访问触发缺页、长期未访问换出（斜纹格）。  
+  栈 / 全局 / 对象字段中的引用决定可达性，不可达对象被回收并灰化。  
+  左上角状态条实时显示虚拟页、已分配、驻留、换出、缺页、复用与回收计数。
+- **无限画布 + 内存页格子 + 点击查看**：画布是统一灰色页格底图（56×34px、4px 间距），分配时直接把对应灰格染成区域颜色，不再叠加另一套彩色方块。  
+  可拖拽平移、滚轮 / 双指缩放、双击适应，工具栏提供 `适应`（低地址工作集）与 `全部`（整条地址空间）。  
+  **点击任意格子**（代码 / 数据 / 帧头 / 局部变量 / 对象头 / 字段 / 数组元素 / 空闲格 / 对齐填充 / 已换出格）弹出详情：虚拟地址、页序号、存放内容、格子大小、内存段与驻留状态。
+- **内存模型完全由 adapter 驱动（不是固定三区）**：区域数量、顺序、`slot` 标识、标签、名称、配色和渲染类型全部由 adapter 在 `meta.regions` 中声明。  
+  查看器不再写死 `stack / heap / static` 或固定配色，也不强制补全区域；只声明 1 个或 4 个、换顺序、换配色均可。  
+  当前四个 adapter 都声明了 3 个区域，但第三区语义不同：Java `META 元空间`、Python `GLOBAL 全局区`、C `DATA 静态区`、JS `GLOBAL 全局环境`。详见下文“区域模型”与 [adapters/README.md](adapters/README.md)。
 
 ![内存板预览](docs/preview.svg)
 
-> TraverseDemo 第 10 步（Java adapter 产出）：无限画布中整块连续内存板由蓝 / 青绿 / 紫三色外框紧贴划分，右侧 `FREE` 空闲区对照 JVM `-Xmx` 上限（6.00 GB）显示本步已分配 76 B 与空闲；栈帧框包住自己的变量，数组框包住数组头和连续元素格。
+> TraverseDemo 第 10 步（Java adapter 产出）：同一条虚拟地址空间从左（低地址）到右（高地址）依次是  
+> 代码段、数据/全局段、向上增长的堆、未映射的空闲地址、向下增长的调用栈。  
+> 被分配的灰格直接染成区域颜色，斜纹格表示已换出，点击任意格可看虚拟地址与存放内容。
 
 **在线示例**（GitHub Pages）：
 Java：[数组遍历](https://memviz.movtrue.com/preview-traverse.html) · [递归压栈/弹栈](https://memviz.movtrue.com/preview-recursion.html) · [指针压缩开](https://memviz.movtrue.com/preview-size.html) · [指针压缩关](https://memviz.movtrue.com/preview-size-nooops.html)
@@ -24,7 +39,8 @@ JS：[数组遍历与游标](https://memviz.movtrue.com/preview-js-traverse.html
 
 ## 状态与路线
 
-- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）；语言无关查看器（**完全由 `meta.regions` 驱动的动态区域数量/顺序/标签/配色/列数/渲染类型与按实际占用动态分配的格数**、**无限画布拖拽 / 缩放 / 适应（画布背景与空闲区全部铺满内存块）、`meta.memory` 运行时最大内存与 `FREE` 空闲区**、容器包住自己的格子、按 `meta.config` 跨格、动画、数组游标、set 元素格、悬停高亮）；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
+- **已完成**：Java adapter（JDI 真实执行追踪、可达堆图、事件 diff、操作数栈桥接）；Python adapter 基础版（`sys.settrace`、dict/set/闭包 cell/类属性/`__slots__`、返回逐帧弹栈）；C adapter 基础版（LLDB 行断点 + malloc 断点、栈帧/局部/全局、malloc 堆块、结构体/数组/字符串）；JavaScript adapter 基础版（Node Inspector 行级单步、对象/数组/Set/Map/函数、模块全局环境）。  
+  语言无关查看器：**线性虚拟地址空间、真实分配/释放/复用、按需分页、引用可达性与 GC**、无限画布拖拽 / 缩放 / 适应、点击格详情、动画、数组游标、悬停高亮；15 份示例 + Java 对照；GitHub Actions CI 自动回归全部 trace 与预览。
 - **已完成（基础版）**：Web 在线编程环境——`web/ide.html` 编辑器 + `server/server.mjs` 运行服务、Docker 沙箱（无网络 / 只读根 / 非 root / 资源与超时限制）、python + java 在线运行、编译/语法错误回显、运行结果内嵌查看器、`/s/<id>` 分享链接。
 - **下一步（进行中）**：在线环境部署与打磨（持久化 / 分享过期清理 / 登录配额）、把 C / JS 也接入在线沙箱；继续完善各 adapter（Python 生成器/异常栈、C calloc/realloc 与数组表达式、JS 闭包环境）。
 - **之后**：更多语言（C++ / Go / Rust 等）、更多教学主题（值传递 vs 引用传递、GC 可达性、常量池、集合内部结构）；VS Code 扩展薄壳、多文件源码与返回值展示。
@@ -143,17 +159,23 @@ node scripts/verify.mjs                # 校验全部 15 份 trace / 预览（6 
 
 - 验证：除 15 份真实示例外，还构造了 **4 区（`REG` 寄存器 + `CALL` 栈 + `ARENA` 对象区 + `GLOB` 全局表，自定义顺序/颜色/列数，数据来自 `step.regions`）** 和 **2 区（无第三区）** 两类自定义内存模型 trace 实测：区域数量、顺序、配色、列宽、标签均按声明渲染，交互（悬停/连线/动画/游标）正常。
 
-### 无限画布与运行时内存上限（`meta.memory`）
+### 线性虚拟地址空间与真实内存行为
 
-查看器把内存空间放进一个**无限画布**：整张画布铺着**统一的灰色页格底图**（56×34px 格、4px 间距，`--cw/--ch/--cg`），背景格随平移 / 缩放同步移动。区域不另画一套彩色块，而是**按本步实际占用把底图上的灰格染成对应区域的颜色**：每个区域按 `meta.regions[].cols` 占用整数个页格列宽，按实际页数占行；未使用的格子保持灰色，点击后显示「空闲」；右侧 `空闲内存` 区也是同一底图中的灰格。每个可交互格都带唯一页序号与行列坐标。交互：**拖拽平移**、**滚轮 / 触控板双指捏合缩放**（围绕指针位置）、**双击适应**；右上角工具栏提供 `−` / 缩放比例 / `＋` / **适应**（只框住已分配区域）/ **全部**（连空闲区一起框住）；初始视图自动 `全部` 适应。
+查看器把 trace 重放到**一条按虚拟地址从低到高排列的页格数组**：  
+代码段 / 数据段固定在低地址 → 堆向上增长 → 未映射空闲区 → 栈从高地址向下压帧。  
+整条画布仍是统一的灰色页格底图（56×34px、4px 间距），**分配时直接把对应灰格染成区域颜色**，不再叠加另一套彩色方块。  
+交互：**拖拽平移**、滚轮 / 双指缩放、双击适应；工具栏 `适应` 聚焦低地址工作集，`全部` 显示整条地址空间。
+
+- **分配 / 释放 / 复用**：栈帧按调用深度占用连续页，弹栈时释放；堆对象按实际页数分配，回收后进入空闲链表，后续对象优先复用空洞（带白色内描边）。  
+  **按需分页**：首次访问触发缺页并驻留，连续 5 步未访问的页换出为斜纹格，再次访问时换入。  
+  **引用与 GC**：栈、全局、对象字段中的引用决定可达性，不可达对象被回收并灰化。  
+  左上角状态条显示：`虚拟页 N · 已分配 A · 驻留 R · 换出 S · 缺页 F · 复用 U · 回收 G`。
 
 - **格子大小 = 操作系统内存管理最小单位（内存页）**：
-  - Java 用 `getconf PAGESIZE`、Python / C 用 `os.sysconf("SC_PAGE_SIZE")`、Node 用 `getconf PAGESIZE` 探测页大小（Linux 常见 4096 B，macOS arm64 16384 B，Windows 回退 4096 B），写入 `meta.config.cellBytes` / `pageBytes` 并标注 `cellUnit: "页"`。
-  - `referenceBytes / objectHeaderBytes / arrayHeaderBytes / frameHeaderBytes / typeBytes` 仍记录 payload 的真实字节数（教学近似），查看器按 `ceil(字节 / 页大小)` 换算格数；因此当前子页结构（对象头 12/16B、数组头 16/20B、long/double 8B、int 4B…）都各占 **1 页 = 1 格**。压缩指针开关的差异保留在 `meta.config` 字节元数据中，不再改变页格数量。
-  - **点击任意一格**：弹出格子详情：`存放内容`（变量名/类型/值、字段、数组元素、帧头方法行号、静态项、空闲/填充说明）、`格子大小`（`1 页 = 16.0 KB` 等）、`页序号`（`#N · 第 R 行 · 第 C 列`）、`所在区域`，并注明「单个格子 = 操作系统内存管理最小单位（内存页）」。
-- **画布最大容量 = 运行期间实际分配页数峰值**：查看器对每一步累加所有区域实际占用的页格数（帧头 + 槽位、对象头 + 字段/元素 + 对齐、绑定项），取全 trace 的最大值作为峰值 `peakCells`；左侧各区域显示本步实际占用，右侧 `空闲内存` 显示 `peakCells − 本步已用` 个真实空闲页格（同一格尺寸、可点击，显示 `空闲`）。峰值步骤时该区只剩表头（0 页）；使用减少时自动出现空闲页格。
-  - 左上角状态条：`1 页 = 16.0 KB · 峰值分配 21 页（336 KB） · 本步已用 19 页 · 空闲 2 页`；悬停状态条可看到运行时/系统最大内存上限与来源（`meta.memory`：JVM 最大堆 `-Xmx`、Node/V8 `heap_size_limit`、Python/C cgroup → `RLIMIT_AS` → 物理内存）以及画布取峰值的说明。
-- **表头只标专业名称**：区域表头是 26px 细条（彩色小方块 + 名称），不放英文 tag、统计 pill 或说明文字；悬停区域外框时的提示里才有 `1 帧 · 7/9 页 · 112 KB` 这类用量。
+  - Java 用 `getconf PAGESIZE`，Python / C 用 `os.sysconf("SC_PAGE_SIZE")`，Node 用 `getconf PAGESIZE` 探测页大小（Linux 常见 4096 B，macOS arm64 16384 B，Windows 回退 4096 B），写入 `meta.config.cellBytes` / `pageBytes` 并标注 `cellUnit: "页"`。
+  - `referenceBytes / objectHeaderBytes / arrayHeaderBytes / frameHeaderBytes / typeBytes` 仍记录 payload 的真实字节数（教学近似），查看器按 `ceil(字节 / 页大小)` 换算格数；压缩指针开关差异保留在 `meta.config` 元数据里。
+  - **点击任意一格**弹出详情：虚拟地址、页序号、存放内容、格子大小、内存段与驻留 / 换出状态。  
+    运行时上限（`meta.memory`：JVM `-Xmx`、V8 `heap_size_limit`、cgroup / 物理内存）保留在状态条悬停提示里。
 
 - 产物：`out/trace-*.json` 是追踪结果（含 `meta.config` 实际 JVM 布局参数）；`out/preview-*.html` 是内嵌数据的自包含页面，直接双击打开。
 - `JVM_ARGS` 会同时传给被追踪 JVM 和配置探测（`-XX:+PrintFlagsFinal -version`），所以尺寸随真实开关变化。
