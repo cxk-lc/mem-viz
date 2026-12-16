@@ -146,7 +146,7 @@
   <h2>怎么看</h2>
   <ul>
     <li>用页面按钮 / 滑动条 / 键盘 <code>←</code> <code>→</code> 切换步骤；URL 加 <code>#step=9</code> 直达某一步。</li>
-    <li><strong>彩色容器 = 分配单位</strong>：每个栈帧是一个蓝框，包住帧头与它的变量；每个对象 / 数组 / 字符串是一个带色框，数组元素格就在数组框内。</li>
+    <li><strong>一整块内存空间 + 三色外框</strong>：STACK 蓝、HEAP 青绿、META 紫三道外框紧贴相邻，共同围成一整块内存板；区域内部的彩色容器是分配单位（栈帧框包住变量，对象/数组框包住字段/元素）。</li>
     <li><strong>块大小按 adapter 写入的 <code>meta.config</code> 计算</strong>：Java 1 格 = 4B（由 JVM 压缩指针 / 对齐实测推导）；Python 1 格 = 8B（64 位字，引用 8B / 1 格、对象头 16B / 2 格、list 头 32B / 4 格）。</li>
     <li>悬停引用 chip 或对象框高亮整组；右上角“连线”可切回常驻引用箭头。</li>
   </ul>
