@@ -83,8 +83,9 @@
     position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
     user-select: none; -webkit-user-select: none;
     background-color: #090d14;
-    background-image: radial-gradient(rgba(130, 155, 200, .22) 1px, transparent 1.2px);
-    background-size: 24px 24px;
+    /* the infinite canvas is tiled with memory blocks (not an empty backdrop) */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='34' viewBox='0 0 56 34'%3E%3Crect x='2' y='2' width='52' height='30' rx='7' fill='rgba(120,145,190,0.028)' stroke='rgba(120,145,190,0.12)'/%3E%3C/svg%3E");
+    background-size: 56px 34px;
   }
   .canvas-stage.dragging { cursor: grabbing; }
   .canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -126,27 +127,29 @@
     max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   }
   .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; flex: 1; padding: 10px 8px 12px; }
-  .zone-empty {
-    display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 10px 8px;
-    border: 1px dashed color-mix(in srgb, var(--zc) 32%, transparent); border-radius: 10px;
-    color: color-mix(in srgb, var(--zc) 42%, var(--muted)); font-size: 11px; letter-spacing: .06em;
-  }
-  /* unallocated memory up to the runtime-reported max: dashed frame + hatched body */
+  /* unallocated memory up to the runtime-reported max: tiled free memory blocks + compact stats */
   .zone.freezone { border-style: dashed; }
   .free-body {
-    position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
-    padding: 14px 12px; overflow: hidden;
-    background-image: repeating-linear-gradient(135deg, rgba(138,148,167,.075) 0 1px, transparent 1px 12px);
+    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    background-color: rgba(20, 26, 38, .55);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='68' height='40' viewBox='0 0 68 40'%3E%3Crect x='3' y='3' width='62' height='34' rx='8' fill='rgba(138,148,167,0.07)' stroke='rgba(138,148,167,0.32)' stroke-dasharray='4 3'/%3E%3C/svg%3E");
+    background-size: 68px 40px;
   }
-  .free-info { position: relative; z-index: 1; width: 100%; max-width: 250px; text-align: center; }
-  .free-kicker { font-size: 9.5px; letter-spacing: .12em; color: #7f8ca3; }
-  .free-max { font-size: 20px; font-weight: 600; color: #e2e9f5; line-height: 1.3; font-variant-numeric: tabular-nums; }
-  .free-now { font-size: 15px; font-weight: 600; color: #c7d1e1; line-height: 1.4; font-variant-numeric: tabular-nums; }
-  .free-sub { font-size: 10.5px; color: #7f8ca3; line-height: 1.5; word-break: break-word; }
-  .free-divider { height: 1px; background: rgba(255,255,255,.08); margin: 10px 0; }
+  .free-meta {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px 8px 7px;
+    background: rgba(8, 12, 19, .86); border: 1px solid rgba(138,148,167,.22);
+    border-radius: 8px; backdrop-filter: blur(3px);
+  }
+  .free-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 9.5px; line-height: 1.5; }
+  .free-k { flex: none; color: #78859b; }
+  .free-row b { color: #dfe7f3; font-weight: 600; font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .free-src { flex: 1; min-width: 0; color: #9aa6ba; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .free-row #freeUsed { color: #aab5c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .free-pct { margin-left: auto; flex: none; color: #7f8ca3; white-space: nowrap; }
   .free-bar {
-    height: 6px; border-radius: 999px; background: rgba(255,255,255,.06);
-    border: 1px solid var(--line); overflow: hidden; margin: 10px 0 5px;
+    height: 5px; border-radius: 999px; background: rgba(255,255,255,.06);
+    border: 1px solid var(--line); overflow: hidden; margin-top: 4px;
   }
   .free-bar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #5b9dff, #35b8a6); }
   .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0 7px; }
@@ -461,18 +464,14 @@
       fz.setAttribute('style', regionStyle('#8a94a7'));
       fz.innerHTML = '<header class="zone-head">'
         + '<div class="zone-top"><span class="ztag">FREE</span>'
-        + '<span class="zname" title="未被程序使用的剩余内存">空闲 · 未分配</span></div>'
+        + '<span class="zname" title="未被程序使用的剩余内存块">空闲内存块 · 未分配</span></div>'
         + '<span class="pill" id="freeStat">–</span></header>'
-        + '<div class="free-body"><div class="free-info">'
-        + '<div class="free-kicker">运行时最大可用内存</div>'
-        + '<div class="free-max" id="freeMax">–</div>'
-        + '<div class="free-sub" id="freeSource">–</div>'
-        + '<div class="free-divider"></div>'
-        + '<div class="free-kicker">本步空闲 / 已分配</div>'
-        + '<div class="free-now" id="freeNow">–</div>'
-        + '<div class="free-sub" id="freeUsed">–</div>'
+        + '<div class="free-body"><div class="free-meta">'
+        + '<div class="free-row"><span class="free-k">上限</span><b id="freeMax">–</b></div>'
+        + '<div class="free-row"><span class="free-k">来源</span><span class="free-src" id="freeSource">–</span></div>'
+        + '<div class="free-row"><span class="free-k">空闲</span><b id="freeNow">–</b></div>'
+        + '<div class="free-row"><span class="free-k">已分配</span><span id="freeUsed">–</span><span class="free-pct" id="freePct">–</span></div>'
         + '<div class="free-bar"><span id="freeBar"></span></div>'
-        + '<div class="free-sub" id="freePct">–</div>'
         + '</div></div>';
       mem.appendChild(fz);
     }
@@ -514,8 +513,7 @@
     var world = $('world'), stageEl = $('stage');
     if (!world || !stageEl) return;
     world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.scale + ')';
-    var g = 24 * view.scale;
-    stageEl.style.backgroundSize = g + 'px ' + g + 'px';
+    stageEl.style.backgroundSize = (56 * view.scale) + 'px ' + (34 * view.scale) + 'px';
     stageEl.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
     if ($('zoomVal')) $('zoomVal').textContent = Math.round(view.scale * 100) + '%';
     if (state.showLines) requestAnimationFrame(drawLines);
@@ -702,8 +700,6 @@
     return '<div class="cellblk pad ' + region + '">' + inner + '</div>';
   }
 
-  function emptyZoneHtml() { return '<div class="zone-empty">本步为空</div>'; }
-
   function repeatFree(n, region) {
     var s = '';
     for (var i = 0; i < n; i++) s += freeBlk(region);
@@ -819,8 +815,9 @@
     var framesRaw = Array.isArray(data) ? data : [];
     var cols = region.cols;
     if (!framesRaw.length) {
-      body.innerHTML = emptyZoneHtml();
-      if (stat) stat.textContent = '0 帧 · 0 格 · 0B';
+      // an empty region still shows one row of free memory blocks (no blank placeholder)
+      body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
+      if (stat) stat.textContent = '0 帧 · 0/' + cols + ' 格 · 0B';
       return 0;
     }
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
@@ -872,8 +869,8 @@
       return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
     });
     if (!list.length) {
-      body.innerHTML = emptyZoneHtml();
-      if (stat) stat.textContent = '0 对象 · 0 格 · 0B';
+      body.innerHTML = '<div class="freegrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + repeatFree(cols, 'rz') + '</div>';
+      if (stat) stat.textContent = '0 对象 · 0/' + cols + ' 格 · 0B';
       return 0;
     }
     var totalUsed = 0, html = '';
@@ -972,8 +969,8 @@
       entries = Object.entries(data || {});
     }
     if (!entries.length) {
-      body.innerHTML = emptyZoneHtml();
-      if (stat) stat.textContent = '0 项 · 0 格 · 0B';
+      body.innerHTML = repeatFree(1, 'rz');
+      if (stat) stat.textContent = '0 项 · 0/1 格 · 0B';
       return 0;
     }
     var label = esc((region.tag || '').toLowerCase());
@@ -1002,9 +999,9 @@
     var pctUsed = m.maxBytes > 0 ? (usedBytes / m.maxBytes) * 100 : 0;
     if ($('freeStat')) $('freeStat').textContent = '空闲 ' + fmtBytes(freeBytes);
     if ($('freeMax')) $('freeMax').textContent = fmtBytes(m.maxBytes);
-    if ($('freeSource')) $('freeSource').textContent = m.source;
+    if ($('freeSource')) { $('freeSource').textContent = m.source; $('freeSource').title = m.source; }
     if ($('freeNow')) $('freeNow').textContent = fmtBytes(freeBytes);
-    if ($('freeUsed')) $('freeUsed').textContent = '已分配 ' + fmtBytes(usedBytes);
+    if ($('freeUsed')) $('freeUsed').textContent = fmtBytes(usedBytes);
     if ($('freePct')) $('freePct').textContent = '已用 ' + fmtPercent(pctUsed);
     if ($('freeBar')) {
       $('freeBar').style.width = (pctUsed > 0 ? Math.max(0.01, Math.min(100, pctUsed)) : 0).toFixed(2) + '%';

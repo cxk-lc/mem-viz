@@ -67,7 +67,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 ### Region 声明（`meta.regions`）
 
 - 查看器**不预设区域数量、顺序或名字**：`regions` 数组就是从左到右的完整区域列表（1 个、2 个、4 个或更多均可），每个区域独立声明标签、名称、配色与列宽；不再要求 `stack` / `heap` 必选，也不再强制第三区叫 `static`。
-- **格数不固定，按实际内容动态分配**：不声明 `baseCells` / 固定容量；`frames` / `objects` 区域按 `ceil(本步已用格数 / cols)` 行 × `cols` 列分配（最多只有行尾不足一行的 `空闲` 余位），`bindings` 区域按字段实际格数竖排，空区域显示 `本步为空`。因此不同示例、不同步骤的内存板格数都不同（不存在固定 64 格）。
+- **格数不固定，按实际内容动态分配**：不声明 `baseCells` / 固定容量；`frames` / `objects` 区域按 `ceil(本步已用格数 / cols)` 行 × `cols` 列分配（最多只有行尾不足一行的 `空闲` 余位），`bindings` 区域按字段实际格数竖排；空区域仍渲染一行空闲内存块（`0/cols 格`），画布上不会出现空白面板。因此不同示例、不同步骤的内存板格数都不同（不存在固定 64 格）。
 - `slot` 是任意唯一标识；`kind` 选择渲染原语：
   - `frames`：调用栈帧容器（帧头 + 帧内变量槽）。
   - `objects`：对象 / 数组 / 字符串容器（对象头 / 数组头 + 字段 / 元素格）。
@@ -78,7 +78,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 ### 运行时最大内存（`meta.memory`）
 
-- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大可用内存**（字节），不是固定 64 格或任意常量。查看器按 `本步已分配字节 = 全部区域实际占用格数 × cellBytes` 计算，并画出 `FREE 空闲 · 未分配` 区显示 `maxBytes`、`空闲 = max(0, maxBytes − 已分配)`、已用占比与来源 `source`。
+- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大可用内存**（字节），不是固定 64 格或任意常量。查看器按 `本步已分配字节 = 全部区域实际占用格数 × cellBytes` 计算，并画出 `FREE 空闲 · 未分配` 区（铺满空闲内存块瓦片）显示 `maxBytes`、`空闲 = max(0, maxBytes − 已分配)`、已用占比与来源 `source`。
 - 建议探测方式（当前实现）：
   - Java：`-XX:+PrintFlagsFinal` 的 `MaxHeapSize`（与目标相同 JVM 参数），缺失时 `Runtime.maxMemory()`。
   - Python / C：cgroup v2 `memory.max` → cgroup v1 `memory.limit_in_bytes` → `RLIMIT_AS` → `sysconf` 物理内存（Docker 中自动反映容器内存限额）。
