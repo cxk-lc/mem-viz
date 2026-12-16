@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p _site
           cp web/index.html _site/index.html
-          cp web/ide.html _site/ide.html
+          cp web/ide.html web/*.js web/*.css _site/
           cp docs/preview.svg _site/screenshot.svg
           cp out/preview*.html _site/
 

@@ -30,18 +30,18 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
       { "slot": "heap",   "kind": "objects",  "tag": "HEAP",  "name": "堆",     "cols": 4 },
       { "slot": "static", "kind": "bindings", "tag": "DATA",  "name": "静态区",  "cols": 1, "color": "#aa96f5" }
     ],
-    "memory": {                   // 可选：运行时 / 系统给程序的最大内存上限；显示在状态条提示中
+    "memory": {                   // 可选的运行时上限或物理内存参考值
       "maxBytes": 6442450944,
       "source": "JVM 最大堆 -Xmx（MaxHeapSize）"
     },
     "config": {
-      "cellBytes": 16384,         // 单个格子大小 = 操作系统内存管理最小单位（内存页），必须与 pageBytes 一致
+      "cellBytes": 16384,         // 分页示意使用，与 pageBytes 一致
       "cellUnit": "页",           // 格子显示单位（page 可选；缺省为"格"）
       "pageBytes": 16384,         // OS 页大小：Python/C 用 os.sysconf('SC_PAGE_SIZE')，Java/JS 用 getconf PAGESIZE（Linux 常见 4096，macOS arm64 16384）
       "referenceBytes": 4,        // 引用 / 指针宽度（字节）
       "objectHeaderBytes": 12,    // 对象头字节
       "arrayHeaderBytes": 16,     // 数组 / slice / list 头字节
-      "frameHeaderBytes": 8,      // 栈帧头块字节（查看器按 ceil(frameHeaderBytes / cellBytes) 跨格）
+      "frameHeaderBytes": 8,      // 帧头估算字节数
       "objectAlignment": 8,       // 对象对齐（字节），未用尽的尾格显示“对齐 填充”
       "typeBytes": { "long": 8, "double": 8, "int": 4, "short": 2, "byte": 1, "char": 2, "boolean": 1 },
       "compressedOops": true,     // Java 兼容字段，可省略；省略时按 referenceBytes 推断
@@ -68,24 +68,19 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 ### Region 声明（`meta.regions`）
 
-- 查看器**不预设区域数量、顺序或名字**：`regions` 数组就是从左到右的完整区域列表（1 个、2 个、4 个或更多均可），每个区域独立声明标签、名称、配色与列宽；不再要求 `stack` / `heap` 必选，也不再强制第三区叫 `static`。
-- **每格 = 1 个 OS 内存页，格数不固定、按实际内容动态分配**：不声明 `baseCells` / 固定容量；`cellBytes` 必须等于 `pageBytes`（操作系统内存管理最小单位），`cellUnit: "页"`；payload 字节仍写在各 `*Bytes` / `typeBytes` 中，查看器按 `ceil(字节 / 页大小)` 换算格数（子页对象头/字段/元素各占 1 页）。`frames` / `objects` 区域按 `ceil(本步已用页格数 / cols)` 行 × `cols` 列分配（最多只有行尾不足一行的 `空闲` 余位），`bindings` 区域按字段实际页格数竖排；空区域仍渲染一行空闲页格（`0/cols 页`）。**各区域框不等高**：高度 = 自身格行数 × 格高（顶部对齐、独立收尾），不随最长区域拉伸。表头只显示专业名称（26px 细条）。
+- 每个区域用唯一的 `slot` 提供数据。`frames`、`objects` 和 `bindings` 可以单独出现，也可组合。相同种类的多个区域在字节模型中合并，未提供的集合按空集合处理。
+- 默认视图每格为 1 B。仅分页示意使用 `cellBytes = pageBytes`。分页模式中每个值、字段或头部至少占一个示意格，不能用示意格数量估算系统实测页数。
 - `slot` 是任意唯一标识；`kind` 选择渲染原语：
   - `frames`：调用栈帧容器（帧头 + 帧内变量槽）。
   - `objects`：对象 / 数组 / 字符串容器（对象头 / 数组头 + 字段 / 元素格）。
-  - `bindings`：竖向排列的命名值（全局 / 静态 / 寄存器等；数据可为对象映射或 `[{name,value}]`）。
+  - `bindings` 提供全局变量、静态字段或寄存器，格式为对象映射或 `[{name,value}]`。
 - 数据取值顺序：优先 `step.regions[slot]`（适用于任意 slot、同一 `kind` 多个区域）；否则按 `kind` 回退到旧字段 `step.frames` / `step.heap` / `step.statics`；完全没有 `meta.regions` 的旧 trace 才回退到默认三区。
-- 未给 `tag` / `name` / `cols` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、表头底色、区域底色与格子染色。表头只显示 `name`（建议用 `线程栈 / 堆 / 元空间 / 全局区 / 静态区 / 全局环境` 这类专业名称，简洁即可），`tag` 与用量统计不再铺在表头，统计保留在悬停提示里。
+- `tag`、`name`、`cols`、`color` 提供区域说明和布局提示。分页视图使用各段的名称和颜色，字节视图使用统一配色。
 - 示例：只有寄存器和堆的语言可只声明 `[{slot:"reg",kind:"bindings"...},{slot:"heap",kind:"objects"...}]`；有多个全局表时可声明多个 `bindings` 区并用各自的 `slot` 在 `step.regions` 中取数。
 
 ### 运行时最大内存（`meta.memory`）
 
-- `maxBytes`：程序本次运行时**系统 / 运行时给它的最大内存上限**（字节，信息性字段）：Java `MaxHeapSize`、Node/V8 `heap_size_limit`、Python/C cgroup → `RLIMIT_AS` → 物理内存。查看器将其显示在左上角状态条提示中；**画布容量本身取本次运行期间系统实际分配页数的峰值**（所有步骤中所有区域实际占用页格之和的最大值），右侧 `空闲内存` 区显示 `峰值 − 本步已用` 个真实空闲页格（同尺寸、可点击）；峰值步骤时为空。
-- 建议探测方式（当前实现）：
-  - Java：`-XX:+PrintFlagsFinal` 的 `MaxHeapSize`（与目标相同 JVM 参数），缺失时 `Runtime.maxMemory()`。
-  - Python / C：cgroup v2 `memory.max` → cgroup v1 `memory.limit_in_bytes` → `RLIMIT_AS` → `sysconf` 物理内存（Docker 中自动反映容器内存限额）。
-  - JavaScript：`v8.getHeapStatistics().heap_size_limit`。
-- 可省略：`memory` 只影响状态条提示，不影响画布容量（容量由 trace 各步实际页格峰值决定）；若填写，`source` 会显示在状态条提示中，建议写清口径（最大堆 / V8 堆上限 / 物理内存 / 容器限额）。
+- `maxBytes` 记录 JVM 最大堆、V8 堆上限、容器限制、进程地址空间限制或系统物理内存。`source` 说明数值来源。该字段不决定画布容量。
 
 ### Value
 
@@ -123,9 +118,9 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 ### 不变量（验证脚本与查看器依赖）
 
 1. `meta.stepCount === steps.length`；`meta.truncated` 标明是否因达到上限截断。
-2. 每一步的 `frames` 至少 1 帧；`frames[0]` 是当前执行帧（栈顶）。
-3. 每个 `ref` 的 `id` 要么出现在同一步 `heap` 中，要么该对象已在更早的帧中出现（可达性由 adapter 负责，BFS 覆盖栈帧 locals / `this`、静态字段、对象字段和数组元素）。
-4. 可选的 `meta.config.typeBytes` 用字节声明各原始类型宽度；查看器按 `ceil(typeBytes / cellBytes)` 换算跨格数（未声明时 `long` / `double` 兜底 2 格，其余 1 格；1 格 = 4B）。
+2. 若提供调用栈，`frames[0]` 为栈顶。仅展示全局变量或对象时，调用栈可以省略。
+3. 每个 `ref` 的 `id` 要么出现在同一步 `heap` 中，要么该对象已在更早的帧中出现（可达性由 adapter 负责，遍历覆盖栈帧 locals / `this`、静态字段、对象字段和数组元素）。
+4. `meta.config.typeBytes` 的单位为字节。字节视图优先使用其中的宽度，再按常见类型宽度或引用宽度回退。
 5. 步数、单步对象数、数组元素数、字段数应有上限（当前 Java adapter 默认 400 步 / 200 对象 / 100 元素 / 40 字段），避免 trace 过大。
 
 ## 3. 当前 Java adapter（示例实现）
@@ -138,9 +133,9 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 ### 当前 Python adapter（基础版，已实现）
 
 - 位置：`adapters/python/memviz_py_adapter.py`（仅标准库，Python 3.10+）。
-- 采集：`sys.settrace` 的 `line` / `return` 事件（跳过类体帧），模块帧 + 用户函数帧一起入栈帧列表；局部变量取 `f_locals`（3.13 含闭包自由变量），模块级全局变量进静态区；从栈帧/全局出发做可达性 BFS 收集 `str / list / tuple / dict / set / frozenset / __dict__ 实例 / __slots__ 实例 / 闭包函数`，循环引用安全；`return` 事件补齐逐帧弹栈（`return ... f(...)` 单行链也能看到逐层回收）。
-- 扩展对象：`dict` 用键作字段名（新增/删除键会发 `field` 事件）；`set/frozenset` 输出 `kind: "set"`（按 `(类型, repr)` 排序展示，新增/删除元素发 `field` 事件）；闭包函数输出 `type: "function <name>"` 对象，字段 `cell <freevar>` 指向共享 cell 值；类数据属性进静态区 `Class.attr`（方法/描述符/dunder 跳过），修改发 `static` 事件。
-- 配置（写入 `meta.config`）：`cellBytes/pageBytes = os.sysconf('SC_PAGE_SIZE')`、`cellUnit: "页"`（1 格 = 1 个 OS 内存页）；payload 字节：`referenceBytes: 8`、`objectHeaderBytes: 16`、`arrayHeaderBytes: 32`、`frameHeaderBytes: 16`、`objectAlignment: 16`、`typeBytes: { int: 8, float: 8, bool: 8 }`（小于一页 → 各占 1 页格）。
+- 采集：`sys.settrace` 的 `line` / `return` 事件（跳过类体帧），模块帧 + 用户函数帧一起入栈帧列表；局部变量取 `f_locals`（3.13 含闭包自由变量），模块级全局变量进静态区；从栈帧和全局变量递归收集 `str / list / tuple / dict / set / frozenset / __dict__ 实例 / __slots__ 实例 / 闭包函数`，循环引用安全；`return` 事件补齐逐帧弹栈（`return ... f(...)` 单行链也能看到逐层回收）。
+- 模块和函数退出前记录末行变化。字典字符串键保持原名，保留前缀会转义，其他键使用带类型的标签。集合排序使用类型和标签。闭包字段保留自由变量名。
+- Python 字节模型按 8 B 表示引用和标量，帧头及对象头为 16 B，列表头为 32 B。
 - 运行：`./scripts/run-python.sh traverse|recursion|reference|closure|class` → `out/trace-py-*.json` + `out/preview-py-*.html`（5 个示例）。
 - 已知限制：单文件、主线程、仅源文件内帧；`int/float` 简化为 8B 原始值槽（CPython 里它们是对象）；`set` 元素顺序按排序展示、无集合语义顺序；不建模生成器帧、装饰器描述符内部；`id` 为首次出现顺序的逻辑 ID，不是真实地址；默认 400 步 / 200 对象 / 10 秒，超限置 `truncated: true`。
 
@@ -148,19 +143,19 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 - 位置：`adapters/c/memviz_c_adapter.py`（CLI 包装器，`cc -g -O0` 编译）+ `adapters/c/trace_lldb.py`（在 LLDB 内执行的驱动）。
 - 采集：对源码每一行创建 LLDB 断点；在 `malloc` 上设断点记录请求字节数，`StepOut` 读取返回地址登记为 malloc 块；每行暂停读取栈帧参数/已声明局部变量、全局/静态变量、指针指向的 malloc 块/字符串并编码；逐行 diff 产出事件。
-- 区域：`栈`（cols 3，帧头 16B/4 格自动扩为 4 列）、`堆`（cols 4）、`静态区`（cols 1）。
-- 配置：`cellBytes/pageBytes = os.sysconf('SC_PAGE_SIZE')`、`cellUnit: "页"`；payload 字节：`referenceBytes 8`、`objectHeaderBytes 16`（malloc 块头）、`arrayHeaderBytes 16`、`frameHeaderBytes 16`、`objectAlignment 16`、`typeBytes {char:1, short:2, int:4, long:8, float:4, double:8, bool:1, pointer:8}`（子页项各占 1 页格）。
+- 区域为栈、堆和静态区。对象达到上限后用 `omitted` 表示无法展开的指针或聚合值，已记录的对象仍可被引用。
+- 配置：`cellBytes/pageBytes = os.sysconf('SC_PAGE_SIZE')`、`cellUnit: "页"`；payload 字节：`referenceBytes 8`、`objectHeaderBytes 16`（malloc 块头）、`arrayHeaderBytes 16`、`frameHeaderBytes 16`、`objectAlignment 16`、`typeBytes {char:1, short:2, int:4, long:8, float:4, double:8, bool:1, pointer:8}`（仅分页视图按示意格显示）。
 - 运行：`./scripts/run-c.sh traverse|reference`。
 - 已知限制：单文件；需要 `cc`/`clang` 与 LLDB（含 Python 脚本支持）；只跟踪 `malloc`；x86-64 / arm64；局部/全局聚合变量展开为 `name.field` / `name[i]` 槽位；同一行声明在下一步才可见。
 
 ### 当前 JavaScript adapter（基础版，已实现）
 
-- 位置：`adapters/js/memviz_js_adapter.mjs`（Node 18+，零依赖）。
+- 位置：`adapters/js/memviz_js_adapter.mjs`（Node 22+，使用内置 WebSocket）。
 - 采集：子进程 `node --inspect-brk` 运行源码，adapter 通过 CDP WebSocket 附着；`Debugger.stepInto` 逐行暂停并跳过 Node 内部脚本帧；读取 callFrames 的 local/block 作用域与底层 CommonJS 模块作用域；页面内编码器用 WeakMap/Map 分配稳定逻辑 ID，递归编码原始值、字符串、数组、Set、Map、Date、RegExp、Error、函数与普通对象；`return`/调用通过帧数变化发事件。
 - 区域：`调用栈`（cols 3）、`堆`（cols 4）、`全局环境`（cols 1，顶层模块数据绑定；模块函数声明跳过）。
-- 配置：`cellBytes/pageBytes = getconf PAGESIZE`（回退 4096）、`cellUnit: "页"`；payload 字节：`referenceBytes 8`、`objectHeaderBytes 16`、`arrayHeaderBytes 32`、`frameHeaderBytes 16`、`objectAlignment 8`、`typeBytes {int:8, float:8, boolean:4, undefined:4, bigint:8, symbol:4}`（子页项各占 1 页格）。
+- 配置：`cellBytes/pageBytes = getconf PAGESIZE`（回退 4096）、`cellUnit: "页"`；payload 字节：`referenceBytes 8`、`objectHeaderBytes 16`、`arrayHeaderBytes 32`、`frameHeaderBytes 16`、`objectAlignment 8`、`typeBytes {int:8, float:8, boolean:4, undefined:4, bigint:8, symbol:4}`（仅分页视图按示意格显示）。
 - 运行：`./scripts/run-js.sh traverse|reference`。
-- 已知限制：单文件 CommonJS 风格脚本；标准 Inspector 不暴露闭包环境（函数显示为堆对象）；getter 属性跳过；Map 键字符串化；主线程。
+- 已知限制：单文件 CommonJS 风格脚本；标准 Inspector 不暴露闭包环境（函数显示为堆对象）；普通对象跳过 getter，数组访问器保留占位；Map 键字符串化；主线程。
 
 ## 4. 接入新语言的建议顺序
 
@@ -172,11 +167,11 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 | 语言 | 采集机制 | 状态 |
 |---|---|---|
-| Python | `sys.settrace` + 帧 locals / 可达对象 BFS | **已实现基础版**（`adapters/python`，dict/set/闭包/类属性/`__slots__`） |
+| Python | `sys.settrace` + 帧 locals / 可达对象 | **已实现基础版**（`adapters/python`，dict/set/闭包/类属性/`__slots__`） |
 | C | LLDB 行断点 + malloc 断点 | **已实现基础版**（`adapters/c`；GDB 驱动/`calloc`/DWARF 细节待补） |
 | JavaScript | Node `--inspect-brk` + CDP 行级单步 | **已实现基础版**（`adapters/js`；闭包环境不可见，仅函数对象/属性） |
 | C++ / Go / Rust … | 调试器 + DWARF / IR 插桩 | 待做 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 查看器现已支持无限画布平移 / 缩放 / 适应，按 `meta.config` 动态换算格宽/帧头/类型宽度，以 OS 内存页为格子（`cellBytes/pageBytes/cellUnit`），按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数，`frames`/`objects`/`bindings` 任意组合，格数按每步实际占用动态分配、不固定 64 格），以运行分配峰值的真实空闲页格显示空闲区，并支持点击任意格子查看内容与格子大小（Java/C/Python/JS 共用同一份 viewer）。
+> 预览文件和在线分享共用 `viewer/template.mjs`。字节模型见 `web/memory.js`，分页模拟见 `viewer/pages.html`。
 > 仍需泛化的待办：真实指针地址 vs 逻辑 `#id` 的 UI 尚未区分、并发/线程视图未建模、DWARF/复杂类型布局待补；新语言 adapter 可按现有字段先跑通，再一起补齐。

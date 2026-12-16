@@ -7,7 +7,7 @@
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,7 +47,7 @@ function sanitize(text, vars = {}) {
 }
 
 function spawnCapture(cmd, args, opts = {}) {
-  const { timeoutMs = 15000, cwd, env, onTimeout } = opts;
+  const { timeoutMs = 15000, phase, cwd, env, onTimeout } = opts;
   return new Promise((resolve) => {
     let child;
     try {
@@ -72,7 +72,7 @@ function spawnCapture(cmd, args, opts = {}) {
     });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, signal, stdout, stderr, timedOut });
+      resolve({ code, signal, stdout, stderr, timedOut, phase, timeoutMs });
     });
   });
 }
@@ -88,6 +88,10 @@ function outPath(dir) {
   return path.join(dir, 'trace.json');
 }
 
+export function timeoutMessage({phase, timeoutMs}) {
+  return phase + '超时（限制 ' + timeoutMs / 1000 + ' 秒），已终止。';
+}
+
 async function collectResult(language, dir, res, started) {
   const durationMs = Math.round(performance.now() - started);
   const sanitizeVars = { [dir + path.sep]: '', [dir]: '', '/work/': '', '/work': '' };
@@ -97,10 +101,13 @@ async function collectResult(language, dir, res, started) {
   try { rawTrace = JSON.parse(await readFile(outPath(dir), 'utf8')); } catch {}
 
   if (res.spawnError === 'ENOENT') {
+    if (sandboxMode() === 'local') return { ok:false, durationMs, error:language==='java'
+      ? '未找到 JDK，请配置 JAVA_HOME 或将 javac、java 加入 PATH。'
+      : '未找到 Python，请通过 MEMVIZ_PYTHON 指定解释器。' };
     return { ok: false, durationMs, stdout: '', error: '找不到 docker 命令；请安装 Docker，或以 MEMVIZ_SANDBOX=local 仅在本机调试运行。' };
   }
   if (res.timedOut) {
-    return { ok: false, durationMs, stdout, error: '运行超时（超过 12 秒），已终止。检查是否有死循环或过大的输入。' };
+    return { ok: false, durationMs, stdout, error: timeoutMessage(res) };
   }
   if (res.code === 0 && rawTrace && rawTrace.steps) {
     const noise = /^(traced\s+\S+:\s+\d+\s+steps|steps=\d+)/;
@@ -112,9 +119,8 @@ async function collectResult(language, dir, res, started) {
   if (/Unable to find image|manifest unknown|pull access denied|No such image/i.test(message)) {
     message = `沙箱镜像不可用（${DEFAULT_IMAGES[language] || language}）。请先执行 docker pull ${DEFAULT_IMAGES[language] || ''} 或通过环境变量指定本地镜像。\n\n` + message;
   }
-  if (language === 'python' && rawTrace && rawTrace.steps && res.code !== 0) {
-    // adapter wrote a partial trace then failed on a runtime error: return both
-    return { ok: false, durationMs, stdout, stderr: message, error: message, partialTrace: rawTrace };
+  if (rawTrace?.steps && res.code !== 0) {
+    return { ok: false, durationMs, stdout, stderr: message, error: message, exitCode: rawTrace.meta?.exitCode, partialTrace: rawTrace };
   }
   return { ok: false, durationMs, stdout, stderr: message, error: message };
 }
@@ -129,10 +135,10 @@ export async function runAdapter({ language, source }) {
       await writeFile(path.join(dir, 'main.py'), source, { encoding: 'utf8', mode: 0o644 });
       let res;
       if (mode === 'local') {
-        res = await spawnCapture(process.env.MEMVIZ_PYTHON || 'python3', [
+        res = await spawnCapture(process.env.MEMVIZ_PYTHON || (process.platform==='win32'?'python':'python3'), [
           PY_ADAPTER, '--source', path.join(dir, 'main.py'), '--out', outPath(dir),
           '--max-steps', '400', '--timeout', '8',
-        ], { cwd: dir, timeoutMs: 12000 });
+        ], { cwd: dir, phase: '本地 Python 追踪', timeoutMs: 12000, env: { ...process.env, PYTHONIOENCODING:'utf-8' } });
       } else {
         const image = DEFAULT_IMAGES.python;
         res = await spawnCapture('docker', [
@@ -149,7 +155,7 @@ export async function runAdapter({ language, source }) {
           '--source', '/work/main.py', '--out', '/work/trace.json',
           '--max-steps', '400', '--timeout', '8',
         ], {
-          timeoutMs: 14000,
+          phase: 'Python 容器运行', timeoutMs: 14000,
           onTimeout: async () => { await spawnCapture('docker', ['kill', name], { timeoutMs: 3000 }); },
         });
       }
@@ -161,11 +167,17 @@ export async function runAdapter({ language, source }) {
       await writeFile(path.join(dir, cls + '.java'), source, { encoding: 'utf8', mode: 0o644 });
       let res;
       if (mode === 'local') {
-        const script = `set -e
-mkdir -p work/adapter
-javac --add-modules jdk.jdi -encoding UTF-8 -d work/adapter $(find "${JAVA_ADAPTER_SRC}" -name '*.java')
-java --add-modules jdk.jdi -cp work/adapter memviz.Tracer --source "${cls}.java" --out work/trace.json --max-steps 400`;
-        res = await spawnCapture('sh', ['-c', script], { cwd: dir, timeoutMs: 20000 });
+        const bin = cmd => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME,'bin',cmd) : cmd;
+        const sources = path.join(JAVA_ADAPTER_SRC,'memviz');
+        const files = (await readdir(sources)).filter(f=>f.endsWith('.java')).map(f=>path.join(sources,f));
+        const modules = ['--add-modules','jdk.jdi'];
+        res = await spawnCapture(bin('javac'), [...modules,'-encoding','UTF-8','-d','adapter',...files],
+          { cwd:dir, phase:'本地 Java 适配器编译', timeoutMs:12000 });
+        if (res.code===0) {
+          res = await spawnCapture(bin('java'), [...modules,'-Dfile.encoding=UTF-8','-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-Djava.io.tmpdir='+dir,
+            '-cp','adapter','memviz.Tracer','--source',cls+'.java','--out','trace.json','--max-steps','400'],
+            { cwd:dir, phase:'本地 Java 追踪', timeoutMs:20000 });
+        }
       } else {
         const image = DEFAULT_IMAGES.java;
         res = await spawnCapture('docker', [
@@ -183,16 +195,9 @@ mkdir -p /work/adapter
 javac --add-modules jdk.jdi -encoding UTF-8 -d /work/adapter $(find /adapter-src -name '*.java')
 java --add-modules jdk.jdi -cp /work/adapter memviz.Tracer --source /work/${cls}.java --out /work/trace.json --max-steps 400`,
         ], {
-          timeoutMs: 22000,
+          phase: 'Java 容器编译和运行', timeoutMs: 22000,
           onTimeout: async () => { await spawnCapture('docker', ['kill', name], { timeoutMs: 3000 }); },
         });
-      }
-      // local mode wrote the trace under work/trace.json; move it where collectResult looks
-      if (mode === 'local') {
-        try {
-          const localTrace = await readFile(path.join(dir, 'work', 'trace.json'), 'utf8');
-          await writeFile(outPath(dir), localTrace, 'utf8');
-        } catch {}
       }
       return await collectResult('java', dir, res, started);
     }
