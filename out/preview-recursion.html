@@ -100,6 +100,11 @@
     max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   }
   .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; flex: 1; padding: 10px 8px 12px; }
+  .zone-empty {
+    display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 10px 8px;
+    border: 1px dashed color-mix(in srgb, var(--zc) 32%, transparent); border-radius: 10px;
+    color: color-mix(in srgb, var(--zc) 42%, var(--muted)); font-size: 11px; letter-spacing: .06em;
+  }
   .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0 7px; }
   .staticgrid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; flex: 1; padding: 10px 8px 12px; }
 
@@ -263,7 +268,7 @@
 
 <footer id="events"></footer>
 
-<script id="trace-data" type="application/json">{"meta":{"mainClass":"RecursionDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"线程栈","cols":3,"baseCells":24},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆 · 对象与数组","cols":4,"baseCells":32},{"slot":"static","kind":"bindings","tag":"META","name":"元空间","cols":1,"baseCells":8}],"stepCount":15,"truncated":false,"source":"public class RecursionDemo {\n    static int fact(int n) {\n        if (n \u003c= 1) {\n            return 1;\n        }\n        return n * fact(n - 1);\n    }\n\n    public static void main(String[] args) {\n        int result = fact(4);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:37:17.873Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 4)","frame":0}]},{"index":2,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":3,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 3)","frame":0}]},{"index":4,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":5,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 2)","frame":0}]},{"index":6,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":7,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 1)","frame":0}]},{"index":8,"line":4,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":4,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 4 行（fact）"}]},{"index":9,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":10,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":11,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":12,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":13,"line":11,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 result = 24","frame":0,"name":"result","to":"24"}]},{"index":14,"line":12,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 12 行（main）"}]}]}</script>
+<script id="trace-data" type="application/json">{"meta":{"mainClass":"RecursionDemo","language":"java","adapter":"java-jdi","regions":[{"slot":"stack","kind":"frames","tag":"STACK","name":"线程栈","cols":3},{"slot":"heap","kind":"objects","tag":"HEAP","name":"堆 · 对象与数组","cols":4},{"slot":"static","kind":"bindings","tag":"META","name":"元空间","cols":1}],"stepCount":15,"truncated":false,"source":"public class RecursionDemo {\n    static int fact(int n) {\n        if (n \u003c= 1) {\n            return 1;\n        }\n        return n * fact(n - 1);\n    }\n\n    public static void main(String[] args) {\n        int result = fact(4);\n        System.out.println(result);\n    }\n}\n","generatedAt":"2026-12-16T09:48:07.322544Z","config":{"cellBytes":4,"arch":"64","compressedOops":true,"compressedClassPointers":true,"objectAlignment":8,"frameHeaderBytes":8,"referenceBytes":4,"klassBytes":4,"markWordBytes":8,"objectHeaderBytes":12,"arrayHeaderBytes":16}},"steps":[{"index":0,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"start","text":"进入 main 方法"}]},{"index":1,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 4)","frame":0}]},{"index":2,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":3,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 3)","frame":0}]},{"index":4,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":5,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 2)","frame":0}]},{"index":6,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 6 行（fact）"}]},{"index":7,"line":3,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":3,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"call","text":"调用 fact(n = 1)","frame":0}]},{"index":8,"line":4,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":4,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"1"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 4 行（fact）"}]},{"index":9,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"2"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":10,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"3"}}]},{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":11,"line":6,"cls":"RecursionDemo","method":"fact","frames":[{"class":"RecursionDemo","method":"fact","line":6,"locals":[{"name":"n","value":{"kind":"primitive","type":"int","value":"4"}}]},{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 fact()"}]},{"index":12,"line":10,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":10,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"return","text":"返回 main()"}]},{"index":13,"line":11,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":11,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"local","text":"新变量 result = 24","frame":0,"name":"result","to":"24"}]},{"index":14,"line":12,"cls":"RecursionDemo","method":"main","frames":[{"class":"RecursionDemo","method":"main","line":12,"locals":[{"name":"args","value":{"kind":"ref","type":"String[]","id":"36"}},{"name":"result","value":{"kind":"primitive","type":"int","value":"24"}}]}],"heap":[{"id":"36","type":"String[]","kind":"array","elements":[],"length":0}],"statics":{},"events":[{"type":"step","text":"到达第 12 行（main）"}]}]}</script>
 <script>
 (function () {
   'use strict';
@@ -288,16 +293,16 @@
   //   objects  = object / array / string containers
   //   bindings = named value bindings laid out vertically (globals / statics / registers)
   var KIND_DEFAULT = {
-    frames:   { tag: 'STACK', name: '调用栈',       cols: 3, baseCells: 24, color: '#6ea0f5' },
-    objects:  { tag: 'HEAP',  name: '堆',           cols: 4, baseCells: 32, color: '#55c3b4' },
-    bindings: { tag: 'DATA',  name: '绑定 / 全局区', cols: 1, baseCells: 8,  color: '#aa96f5' }
+    frames:   { tag: 'STACK', name: '调用栈',       cols: 3, color: '#6ea0f5' },
+    objects:  { tag: 'HEAP',  name: '堆',           cols: 4, color: '#55c3b4' },
+    bindings: { tag: 'DATA',  name: '绑定 / 全局区', cols: 1, color: '#aa96f5' }
   };
   // Legacy fallback ONLY when a trace has no meta.regions at all. When an adapter declares
   // meta.regions, the viewer renders exactly that list (any count / order / slot ids / colours).
   var DEFAULT_REGIONS = [
-    { slot: 'stack',  kind: 'frames',   tag: 'STACK',  name: '调用栈',         cols: 3, baseCells: 24 },
-    { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',             cols: 4, baseCells: 32 },
-    { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区',  cols: 1, baseCells: 8 }
+    { slot: 'stack',  kind: 'frames',   tag: 'STACK',  name: '调用栈',        cols: 3 },
+    { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',            cols: 4 },
+    { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区', cols: 1 }
   ];
   var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null };
 
@@ -346,7 +351,6 @@
         tag: g.tag || def.tag,
         name: g.name || def.name,
         cols: Math.max(1, Number(g.cols) || def.cols),
-        baseCells: Math.max(1, Number(g.baseCells) || def.baseCells),
         color: parseHexColor(g.color) ? String(g.color).trim() : def.color
       });
     });
@@ -541,6 +545,8 @@
     return '<div class="cellblk pad ' + region + '">' + inner + '</div>';
   }
 
+  function emptyZoneHtml() { return '<div class="zone-empty">本步为空</div>'; }
+
   function repeatFree(n, region) {
     var s = '';
     for (var i = 0; i < n; i++) s += freeBlk(region);
@@ -646,7 +652,11 @@
     var C = cfg();
     var framesRaw = Array.isArray(data) ? data : [];
     var cols = region.cols;
-    var baseCells = Math.max(cols, region.baseCells);
+    if (!framesRaw.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 帧 · 0 格 · 0B';
+      return;
+    }
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
     var used = 0, html = '';
     frames.forEach(function (item) {
@@ -678,7 +688,8 @@
       html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
         + headCell + slotHtml.join('') + '</div>';
     });
-    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(used / cols));
+    // capacity is allocated from actual usage: round up to whole rows of this region's width
+    var rows = Math.max(1, Math.ceil(used / cols));
     var cells = rows * cols;
     var free = Math.max(0, cells - used);
     body.innerHTML = html + (free
@@ -690,10 +701,14 @@
   function renderObjectsRegion(body, stat, data, region, sets, cursors) {
     var C = cfg();
     var cols = region.cols;
-    var baseCells = Math.max(cols, region.baseCells);
     var list = (Array.isArray(data) ? data : []).slice().sort(function (a, b) {
       return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
     });
+    if (!list.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 对象 · 0 格 · 0B';
+      return;
+    }
     var totalUsed = 0, html = '';
     list.forEach(function (o) {
       var oid = String(o.id);
@@ -771,7 +786,7 @@
       html += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + cols + '">'
         + items.join('') + '</div>';
     });
-    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(totalUsed / cols));
+    var rows = Math.max(1, Math.ceil(totalUsed / cols));
     var cells = rows * cols;
     var free = Math.max(0, cells - totalUsed);
     html += free
@@ -788,6 +803,11 @@
     } else {
       entries = Object.entries(data || {});
     }
+    if (!entries.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 项 · 0 格 · 0B';
+      return;
+    }
     var label = esc((region.tag || '').toLowerCase());
     var used = 0, html = '';
     entries.forEach(function (entry) {
@@ -801,10 +821,8 @@
         + '<div class="b-val">' + valHtml(val) + '</div>';
       html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, 'data-slot="binding-' + regionIndex + '-' + esc(key) + '"', inner);
     });
-    var cells = Math.max(region.baseCells, used);
-    html += repeatFree(cells - used, 'rz');
     body.innerHTML = html;
-    if (stat) stat.textContent = entries.length + ' 项 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+    if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' 格 · ' + (used * cell()) + 'B';
   }
 
   function render() {

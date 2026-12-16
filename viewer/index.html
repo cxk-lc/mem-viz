@@ -100,6 +100,11 @@
     max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   }
   .zone-body { display: flex; flex-direction: column; gap: var(--cg); align-items: stretch; flex: 1; padding: 10px 8px 12px; }
+  .zone-empty {
+    display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 10px 8px;
+    border: 1px dashed color-mix(in srgb, var(--zc) 32%, transparent); border-radius: 10px;
+    color: color-mix(in srgb, var(--zc) 42%, var(--muted)); font-size: 11px; letter-spacing: .06em;
+  }
   .freegrid { display: grid; grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; padding: 0 7px; }
   .staticgrid { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--ch); gap: var(--cg); align-content: start; flex: 1; padding: 10px 8px 12px; }
 
@@ -288,16 +293,16 @@
   //   objects  = object / array / string containers
   //   bindings = named value bindings laid out vertically (globals / statics / registers)
   var KIND_DEFAULT = {
-    frames:   { tag: 'STACK', name: '调用栈',       cols: 3, baseCells: 24, color: '#6ea0f5' },
-    objects:  { tag: 'HEAP',  name: '堆',           cols: 4, baseCells: 32, color: '#55c3b4' },
-    bindings: { tag: 'DATA',  name: '绑定 / 全局区', cols: 1, baseCells: 8,  color: '#aa96f5' }
+    frames:   { tag: 'STACK', name: '调用栈',       cols: 3, color: '#6ea0f5' },
+    objects:  { tag: 'HEAP',  name: '堆',           cols: 4, color: '#55c3b4' },
+    bindings: { tag: 'DATA',  name: '绑定 / 全局区', cols: 1, color: '#aa96f5' }
   };
   // Legacy fallback ONLY when a trace has no meta.regions at all. When an adapter declares
   // meta.regions, the viewer renders exactly that list (any count / order / slot ids / colours).
   var DEFAULT_REGIONS = [
-    { slot: 'stack',  kind: 'frames',   tag: 'STACK',  name: '调用栈',         cols: 3, baseCells: 24 },
-    { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',             cols: 4, baseCells: 32 },
-    { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区',  cols: 1, baseCells: 8 }
+    { slot: 'stack',  kind: 'frames',   tag: 'STACK',  name: '调用栈',        cols: 3 },
+    { slot: 'heap',   kind: 'objects',  tag: 'HEAP',   name: '堆',            cols: 4 },
+    { slot: 'static', kind: 'bindings', tag: 'STATIC', name: '静态 / 全局区', cols: 1 }
   ];
   var state = { trace: null, step: 0, timer: null, order: new Map(), colors: new Map(), showLines: false, hoverId: null, regions: null };
 
@@ -346,7 +351,6 @@
         tag: g.tag || def.tag,
         name: g.name || def.name,
         cols: Math.max(1, Number(g.cols) || def.cols),
-        baseCells: Math.max(1, Number(g.baseCells) || def.baseCells),
         color: parseHexColor(g.color) ? String(g.color).trim() : def.color
       });
     });
@@ -541,6 +545,8 @@
     return '<div class="cellblk pad ' + region + '">' + inner + '</div>';
   }
 
+  function emptyZoneHtml() { return '<div class="zone-empty">本步为空</div>'; }
+
   function repeatFree(n, region) {
     var s = '';
     for (var i = 0; i < n; i++) s += freeBlk(region);
@@ -646,7 +652,11 @@
     var C = cfg();
     var framesRaw = Array.isArray(data) ? data : [];
     var cols = region.cols;
-    var baseCells = Math.max(cols, region.baseCells);
+    if (!framesRaw.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 帧 · 0 格 · 0B';
+      return;
+    }
     var frames = framesRaw.map(function (f, i) { return { f: f, idx: i }; }).reverse();
     var used = 0, html = '';
     frames.forEach(function (item) {
@@ -678,7 +688,8 @@
       html += '<div class="alloc frame-alloc' + (idx === 0 ? ' cur' : '') + (nf ? ' nf' : '') + '" data-frame="' + idx + '" style="--cols:' + cols + '">'
         + headCell + slotHtml.join('') + '</div>';
     });
-    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(used / cols));
+    // capacity is allocated from actual usage: round up to whole rows of this region's width
+    var rows = Math.max(1, Math.ceil(used / cols));
     var cells = rows * cols;
     var free = Math.max(0, cells - used);
     body.innerHTML = html + (free
@@ -690,10 +701,14 @@
   function renderObjectsRegion(body, stat, data, region, sets, cursors) {
     var C = cfg();
     var cols = region.cols;
-    var baseCells = Math.max(cols, region.baseCells);
     var list = (Array.isArray(data) ? data : []).slice().sort(function (a, b) {
       return (state.order.get(String(a.id)) || 0) - (state.order.get(String(b.id)) || 0);
     });
+    if (!list.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 对象 · 0 格 · 0B';
+      return;
+    }
     var totalUsed = 0, html = '';
     list.forEach(function (o) {
       var oid = String(o.id);
@@ -771,7 +786,7 @@
       html += '<div class="alloc heap-alloc' + (isNew ? ' is-new' : '') + '" data-oid="' + esc(oid) + '" style="--oc:' + color + '; --cols:' + cols + '">'
         + items.join('') + '</div>';
     });
-    var rows = Math.max(Math.ceil(baseCells / cols), Math.ceil(totalUsed / cols));
+    var rows = Math.max(1, Math.ceil(totalUsed / cols));
     var cells = rows * cols;
     var free = Math.max(0, cells - totalUsed);
     html += free
@@ -788,6 +803,11 @@
     } else {
       entries = Object.entries(data || {});
     }
+    if (!entries.length) {
+      body.innerHTML = emptyZoneHtml();
+      if (stat) stat.textContent = '0 项 · 0 格 · 0B';
+      return;
+    }
     var label = esc((region.tag || '').toLowerCase());
     var used = 0, html = '';
     entries.forEach(function (entry) {
@@ -801,10 +821,8 @@
         + '<div class="b-val">' + valHtml(val) + '</div>';
       html += blockHtmlV('rz sfield' + (changed ? ' changed' : ''), span, 'data-slot="binding-' + regionIndex + '-' + esc(key) + '"', inner);
     });
-    var cells = Math.max(region.baseCells, used);
-    html += repeatFree(cells - used, 'rz');
     body.innerHTML = html;
-    if (stat) stat.textContent = entries.length + ' 项 · ' + used + '/' + cells + ' 格 · ' + (used * cell()) + 'B';
+    if (stat) stat.textContent = entries.length + ' 项 · ' + used + ' 格 · ' + (used * cell()) + 'B';
   }
 
   function render() {

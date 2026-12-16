@@ -70,7 +70,8 @@ for (const [file, exp] of Object.entries(expected)) {
     if (!r.slot) fail(`${file}: region[${i}] missing slot`);
     if (!VALID_KINDS.has(r.kind)) fail(`${file}: region[${i}] invalid kind=${r.kind}`);
     if (!r.tag || !r.name) fail(`${file}: region[${i}] missing tag/name`);
-    if (!(r.cols >= 1) || !(r.baseCells >= 1)) fail(`${file}: region[${i}] invalid cols/baseCells`);
+    if (!(r.cols >= 1)) fail(`${file}: region[${i}] invalid cols`);
+    if (r.baseCells !== undefined) fail(`${file}: region[${i}] fixed baseCells must not be declared (capacity is dynamic)`);
     if (r.color !== undefined && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(r.color)) fail(`${file}: region[${i}] invalid color=${r.color}`);
   });
   if (!regs.some((r) => r.kind === 'frames')) fail(`${file}: no frames region`);

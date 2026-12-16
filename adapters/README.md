@@ -25,10 +25,10 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
     "truncated": false,           // 超过步数上限时为 true
     "source": "…完整源码…",       // 查看器左侧源码区直接展示
     "generatedAt": "2026-…Z",     // ISO-8601，可选
-    "regions": [                  // 区域声明：数量 / 顺序 / 标签 / 颜色 / 列数 / 容量全由 adapter（语言内存模型）决定
-      { "slot": "stack",  "kind": "frames",   "tag": "STACK", "name": "调用栈", "cols": 3, "baseCells": 24 },
-      { "slot": "heap",   "kind": "objects",  "tag": "HEAP",  "name": "堆",     "cols": 4, "baseCells": 32 },
-      { "slot": "static", "kind": "bindings", "tag": "DATA",  "name": "静态区",  "cols": 1, "baseCells": 8, "color": "#aa96f5" }
+    "regions": [                  // 区域声明：数量 / 顺序 / 标签 / 颜色 / 列数全由 adapter（语言内存模型）决定；无固定格数/基准容量
+      { "slot": "stack",  "kind": "frames",   "tag": "STACK", "name": "调用栈", "cols": 3 },
+      { "slot": "heap",   "kind": "objects",  "tag": "HEAP",  "name": "堆",     "cols": 4 },
+      { "slot": "static", "kind": "bindings", "tag": "DATA",  "name": "静态区",  "cols": 1, "color": "#aa96f5" }
     ],
     "config": {
       "cellBytes": 4,             // 可选，默认 4；下方所有 *Bytes 以字节计
@@ -62,13 +62,14 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 ### Region 声明（`meta.regions`）
 
-- 查看器**不预设区域数量、顺序或名字**：`regions` 数组就是从左到右的完整区域列表（1 个、2 个、4 个或更多均可），每个区域独立声明标签、名称、配色、列宽与基准容量；不再要求 `stack` / `heap` 必选，也不再强制第三区叫 `static`。
+- 查看器**不预设区域数量、顺序或名字**：`regions` 数组就是从左到右的完整区域列表（1 个、2 个、4 个或更多均可），每个区域独立声明标签、名称、配色与列宽；不再要求 `stack` / `heap` 必选，也不再强制第三区叫 `static`。
+- **格数不固定，按实际内容动态分配**：不声明 `baseCells` / 固定容量；`frames` / `objects` 区域按 `ceil(本步已用格数 / cols)` 行 × `cols` 列分配（最多只有行尾不足一行的 `空闲` 余位），`bindings` 区域按字段实际格数竖排，空区域显示 `本步为空`。因此不同示例、不同步骤的内存板格数都不同（不存在固定 64 格）。
 - `slot` 是任意唯一标识；`kind` 选择渲染原语：
   - `frames`：调用栈帧容器（帧头 + 帧内变量槽）。
   - `objects`：对象 / 数组 / 字符串容器（对象头 / 数组头 + 字段 / 元素格）。
   - `bindings`：竖向排列的命名值（全局 / 静态 / 寄存器等；数据可为对象映射或 `[{name,value}]`）。
 - 数据取值顺序：优先 `step.regions[slot]`（适用于任意 slot、同一 `kind` 多个区域）；否则按 `kind` 回退到旧字段 `step.frames` / `step.heap` / `step.statics`；完全没有 `meta.regions` 的旧 trace 才回退到默认三区。
-- 未给 `tag` / `name` / `cols` / `baseCells` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、标题底色、区域底色与格子染色。
+- 未给 `tag` / `name` / `cols` / `color` 时按 `kind` 取默认值；`color` 为十六进制（3 或 6 位），自动派生边框、标题底色、区域底色与格子染色。
 - 示例：只有寄存器和堆的语言可只声明 `[{slot:"reg",kind:"bindings"...},{slot:"heap",kind:"objects"...}]`；有多个全局表时可声明多个 `bindings` 区并用各自的 `slot` 在 `step.regions` 中取数。
 
 ### Value
@@ -132,7 +133,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 - 位置：`adapters/c/memviz_c_adapter.py`（CLI 包装器，`cc -g -O0` 编译）+ `adapters/c/trace_lldb.py`（在 LLDB 内执行的驱动）。
 - 采集：对源码每一行创建 LLDB 断点；在 `malloc` 上设断点记录请求字节数，`StepOut` 读取返回地址登记为 malloc 块；每行暂停读取栈帧参数/已声明局部变量、全局/静态变量、指针指向的 malloc 块/字符串并编码；逐行 diff 产出事件。
-- 区域：`STACK 栈·栈帧与局部变量`（cols 4, base 24）、`HEAP 堆·malloc 块`（cols 4, base 32）、`DATA 静态区`（cols 1, base 8）。
+- 区域：`STACK 栈·栈帧与局部变量`（cols 3，帧头 16B/4 格自动扩为 4 列）、`HEAP 堆·malloc 块`（cols 4）、`DATA 静态区`（cols 1）。
 - 配置：`cellBytes 4`、`referenceBytes 8`、`objectHeaderBytes 16`（malloc 块头）、`arrayHeaderBytes 16`、`frameHeaderBytes 16`、`objectAlignment 16`、`typeBytes {char:1, short:2, int:4, long:8, float:4, double:8, bool:1, pointer:8}`。
 - 运行：`./scripts/run-c.sh traverse|reference`。
 - 已知限制：单文件；需要 `cc`/`clang` 与 LLDB（含 Python 脚本支持）；只跟踪 `malloc`；x86-64 / arm64；局部/全局聚合变量展开为 `name.field` / `name[i]` 槽位；同一行声明在下一步才可见。
@@ -141,7 +142,7 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 
 - 位置：`adapters/js/memviz_js_adapter.mjs`（Node 18+，零依赖）。
 - 采集：子进程 `node --inspect-brk` 运行源码，adapter 通过 CDP WebSocket 附着；`Debugger.stepInto` 逐行暂停并跳过 Node 内部脚本帧；读取 callFrames 的 local/block 作用域与底层 CommonJS 模块作用域；页面内编码器用 WeakMap/Map 分配稳定逻辑 ID，递归编码原始值、字符串、数组、Set、Map、Date、RegExp、Error、函数与普通对象；`return`/调用通过帧数变化发事件。
-- 区域：`STACK 调用栈·函数帧`（cols 3, base 24）、`HEAP 堆·对象/数组/函数`（cols 4, base 32）、`GLOBAL 全局环境`（cols 1, base 8，顶层模块数据绑定；模块函数声明跳过）。
+- 区域：`STACK 调用栈·函数帧`（cols 3）、`HEAP 堆·对象/数组/函数`（cols 4）、`GLOBAL 全局环境`（cols 1，顶层模块数据绑定；模块函数声明跳过）。
 - 配置：`cellBytes 8`、`referenceBytes 8`、`objectHeaderBytes 16`、`arrayHeaderBytes 32`、`frameHeaderBytes 16`、`objectAlignment 8`、`typeBytes {int:8, float:8, boolean:4, undefined:4, bigint:8, symbol:4}`。
 - 运行：`./scripts/run-js.sh traverse|reference`。
 - 已知限制：单文件 CommonJS 风格脚本；标准 Inspector 不暴露闭包环境（函数显示为堆对象）；getter 属性跳过；Map 键字符串化；主线程。
@@ -162,5 +163,5 @@ memviz-adapter-<lang> --source <源文件> --out <trace.json> [其他语言专�
 | C++ / Go / Rust … | 调试器 + DWARF / IR 插桩 | 待做 |
 | 其他（Rust / Go …） | 调试器或 IR 插桩 | 按同一 trace JSON 输出 |
 
-> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数/容量，`frames`/`objects`/`bindings` 任意组合；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
+> 查看器现已支持按 `meta.config` 动态换算格宽/帧头/类型宽度，并按 `meta.regions` 完全动态渲染区域（任意数量/顺序/`slot`/标签/配色/列数，`frames`/`objects`/`bindings` 任意组合，格数按每步实际占用动态分配、不固定 64 格；Java 4B 格、C 4B 格、Python/JS 8B 格共用同一份 viewer）。
 > 仍需泛化的待办：真实指针地址 vs 逻辑 `#id` 的 UI 尚未区分、并发/线程视图未建模、DWARF/复杂类型布局待补；新语言 adapter 可按现有字段先跑通，再一起补齐。
