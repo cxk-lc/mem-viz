@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { previews } from './previews.mjs';
+import './test-memory.mjs';
 import vm from 'node:vm';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'out');
 
 const expected = {
@@ -21,24 +24,6 @@ const expected = {
   'trace-c-reference.json': { stepsMin: 8, stepsMax: 20, source: 'reference_demo.c', language: 'c', adapter: 'c-lldb', cellBytes: 4, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'DATA' },
   'trace-js-traverse.json': { stepsMin: 16, stepsMax: 34, source: 'traverse_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
   'trace-js-reference.json': { stepsMin: 9, stepsMax: 22, source: 'reference_demo.js', language: 'javascript', adapter: 'js-inspector', cellBytes: 8, objectHeaderBytes: 16, referenceBytes: 8, staticTag: 'GLOBAL' },
-};
-
-const previews = {
-  'trace.json': 'preview.html',
-  'trace-ArrayDemo.json': 'preview-array.html',
-  'trace-SizeDemo.json': 'preview-size.html',
-  'trace-SizeDemo-nooops.json': 'preview-size-nooops.html',
-  'trace-RecursionDemo.json': 'preview-recursion.html',
-  'trace-TraverseDemo.json': 'preview-traverse.html',
-  'trace-py-traverse.json': 'preview-py-traverse.html',
-  'trace-py-recursion.json': 'preview-py-recursion.html',
-  'trace-py-reference.json': 'preview-py-reference.html',
-  'trace-py-closure.json': 'preview-py-closure.html',
-  'trace-py-class.json': 'preview-py-class.html',
-  'trace-c-traverse.json': 'preview-c-traverse.html',
-  'trace-c-reference.json': 'preview-c-reference.html',
-  'trace-js-traverse.json': 'preview-js-traverse.html',
-  'trace-js-reference.json': 'preview-js-reference.html',
 };
 
 function fail(msg) {
@@ -104,7 +89,7 @@ for (const [file, exp] of Object.entries(expected)) {
   if (embedded.steps.length !== trace.steps.length) fail(`${previews[file]}: embedded steps=${embedded.steps.length}`);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
   try {
-    new vm.Script(scripts[scripts.length - 1]);
+    for (const script of scripts) new vm.Script(script);
   } catch (e) {
     fail(`${previews[file]}: inline script syntax error: ${e.message}`);
   }
@@ -112,8 +97,9 @@ for (const [file, exp] of Object.entries(expected)) {
 
 // Sanity-check the viewer template itself too (before trace embedding).
 const template = fs.readFileSync(path.join(root, 'viewer', 'index.html'), 'utf8');
-const inline = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
-new vm.Script(inline[inline.length - 1]);
+for (const [, file] of template.matchAll(/<script src="\.\.\/web\/(\w+\.js)">/g)) {
+  new vm.Script(fs.readFileSync(path.join(root, 'web', file), 'utf8'));
+}
 // The viewer must stay region-agnostic: no fixed zone classes / fixed stack-heap-static DOM ids.
 for (const banned of ['.zone.stack', '.zone.heap', '.zone.static', '.r-stack', '.r-heap', '.r-static', "id=\"frames\"", "id=\"objs\"", "id=\"statics\""]) {
   if (template.includes(banned)) fail(`viewer template still hardcodes ${banned}`);

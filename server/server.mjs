@@ -3,6 +3,7 @@
 //   node server/server.mjs            # default http://127.0.0.1:8787
 // Env: PORT, HOST, MEMVIZ_SANDBOX=docker|local, MEMVIZ_PY_IMAGE, MEMVIZ_JAVA_IMAGE
 
+import { preview } from '../viewer/template.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
@@ -15,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'server', 'data');
 const TRACES = path.join(DATA, 'traces');
 const WORK = path.join(DATA, 'work');
-const VIEWER = path.join(ROOT, 'viewer', 'index.html');
+
 const MAX_BODY = 160 * 1024;
 const MAX_SOURCE = 80 * 1024;
 const MAX_CONCURRENT = Math.max(1, Number(process.env.MEMVIZ_MAX_CONCURRENCY) || 2);
@@ -34,7 +35,7 @@ const EXAMPLES = [
   { id: 'java-array', language: 'java', file: 'samples/ArrayDemo.java', name: 'Java · 数组与方法传参', desc: 'new int[3]、逐格写入、传入方法与遍历' },
   { id: 'java-traverse', language: 'java', file: 'samples/TraverseDemo.java', name: 'Java · 数组遍历', desc: '求最大值与和的 for 遍历与游标 i' },
   { id: 'java-recursion', language: 'java', file: 'samples/RecursionDemo.java', name: 'Java · 递归', desc: 'fact(4) 逐层压栈、逐层弹栈' },
-  { id: 'java-size', language: 'java', file: 'samples/SizeDemo.java', name: 'Java · 按配置跨格', desc: 'long/double、对象头、静态 long 占格差异' },
+  { id: 'java-size', language: 'java', file: 'samples/SizeDemo.java', name: 'Java · 基本类型与对象大小', desc: '比较基本类型、对象头和引用的字节数' },
 ];
 
 const MIME = {
@@ -139,12 +140,17 @@ async function renderSharePage(id) {
     return null;
   }
   const entry = JSON.parse(raw);
-  const template = await readFile(VIEWER, 'utf8');
-  const json = JSON.stringify(entry.trace).replace(/</g, '\\u003c');
-  return template.replace('/*__TRACE_DATA__*/', () => json);
+  return preview(entry.trace);
 }
 
 async function handleRun(req, res) {
+  if (sandboxMode() === 'local' && (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(req.headers.host || '') ||
+      req.headers['sec-fetch-site'] === 'cross-site' ||
+      !/^application\/json\b/i.test(req.headers['content-type'] || '') ||
+      (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host))) {
+    sendJson(res,403,{ok:false,error:'本机运行仅接受同源 JSON 请求'});
+    return;
+  }
   if (!allowRate(req)) {
     sendJson(res, 429, { ok: false, error: '运行太频繁，请稍后再试（每分钟最多 ' + RATE_LIMIT + ' 次）。' });
     return;
@@ -163,8 +169,8 @@ async function handleRun(req, res) {
     sendJson(res, 400, { ok: false, error: '请求体必须是 JSON' });
     return;
   }
-  const language = String(payload.language || '').toLowerCase();
-  const source = String(payload.source || '');
+  const language = String(payload?.language || '').toLowerCase();
+  const source = String(payload?.source || '');
   if (language !== 'python' && language !== 'java') {
     sendJson(res, 400, { ok: false, error: '目前在线运行支持 python / java 两种语言' });
     return;
@@ -262,8 +268,15 @@ export function createServer() {
       }
 
       let file = null;
+      if (p === '/web/index.html' || p === '/web/ide.html') {
+        res.writeHead(302, { Location:p.slice(4) });
+        return res.end();
+      }
       if (p === '/' || p === '/index.html') file = path.join(ROOT, 'web', 'index.html');
       else if (p === '/ide' || p === '/ide.html') file = path.join(ROOT, 'web', 'ide.html');
+      else if (['/ui.js','/memory.js','/replay.js','/home.js','/hero.js','/app.css'].includes(p))
+        file = path.join(ROOT,'web',p.slice(1));
+      else if (p === '/viewer/pages.html') file = path.join(ROOT,'viewer','pages.html');
       else if (p === '/screenshot.svg') file = path.join(ROOT, 'docs', 'preview.svg');
       else if (p.startsWith('/out/')) file = safeJoin(path.join(ROOT, 'out'), p.slice(5));
       else if (/^\/preview[\w.-]*\.html$/.test(p)) file = safeJoin(path.join(ROOT, 'out'), p.slice(1));
@@ -310,7 +323,7 @@ async function main() {
   await mkdir(TRACES, { recursive: true });
   await mkdir(WORK, { recursive: true });
   await cleanupWork();
-  const host = process.env.HOST || '127.0.0.1';
+  const host = sandboxMode()==='local' ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT || 8787);
   const server = createServer();
   server.listen(port, host, () => {

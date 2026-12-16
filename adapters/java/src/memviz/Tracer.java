@@ -89,18 +89,21 @@ public class Tracer {
         }
 
         Path log = work.resolve("debuggee.log");
+        Path errors = work.resolve("debuggee.err");
         String javaBin = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Map<String, Object> vmConfig = probeConfig(javaBin, jvmArgs);
 
         List<String> cmd = new ArrayList<>();
         cmd.add(javaBin);
+        cmd.add("-Dstdout.encoding=UTF-8");
+        cmd.add("-Dstderr.encoding=UTF-8");
         cmd.addAll(jvmArgs);
-        cmd.add("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:" + port);
+        cmd.add("-agentlib:jdwp=transport=dt_socket,server=y,quiet=y,suspend=y,address=127.0.0.1:" + port);
         cmd.add("-cp");
         cmd.add(classesDir.toString());
         cmd.add(mainClass);
         Process proc = new ProcessBuilder(cmd)
-                .redirectErrorStream(true)
+                .redirectError(errors.toFile())
                 .redirectOutput(log.toFile())
                 .start();
 
@@ -108,6 +111,7 @@ public class Tracer {
         if (vm == null) {
             System.err.println("无法通过 JDWP 连接到调试目标，目标日志：");
             System.err.println(Files.readString(log));
+            System.err.println(Files.readString(errors));
             proc.destroyForcibly();
             System.exit(3);
         }
@@ -191,10 +195,15 @@ public class Tracer {
         // Bridge such objects so the viewer does not show them vanishing and reappearing.
         bridgeOperandStack(steps);
 
-        try {
-            proc.destroy();
-        } catch (Exception ignored) {
+        if (truncated) proc.destroyForcibly();
+        if (!proc.waitFor(2, TimeUnit.SECONDS)) {
+            proc.destroyForcibly();
+            throw new IOException("被追踪的程序未正常退出");
         }
+        Files.copy(log, System.out);
+        System.out.flush();
+        Files.copy(errors, System.err);
+        if (!truncated && proc.exitValue() != 0) System.exit(4);
 
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("mainClass", mainClass);
@@ -224,7 +233,7 @@ public class Tracer {
             Files.createDirectories(outPath.toAbsolutePath().getParent());
         }
         Files.writeString(outPath, Json.write(trace), StandardCharsets.UTF_8);
-        System.out.println("steps=" + steps.size() + " truncated=" + truncated + " -> " + outPath.toAbsolutePath());
+        System.err.println("steps=" + steps.size() + " truncated=" + truncated + " -> " + outPath.toAbsolutePath());
     }
 
     /**
