@@ -175,7 +175,7 @@ node server/server.mjs
 ```
 
 - 编辑器支持示例切换、缩进、语法高亮、控制台和编译错误定位。选择示例时，若本地已有源码一致的追踪记录，会标明“示例回放”。点击运行或按 Ctrl / ⌘ + Enter 才会提交到服务器。编辑后清除旧结果。
-- Windows 本地调试可运行 `./scripts/local.ps1`。请将 Python 和 JDK 加入 PATH，或分别设置 `MEMVIZ_PYTHON`（解释器路径）和 `JAVA_HOME`（JDK 目录）。只监听 127.0.0.1，直接在本机执行代码，仅用于可信输入。
+- Windows 本地调试可运行 `./scripts/local.ps1`。脚本优先使用已配置的 `JAVA_HOME`、`MEMVIZ_PYTHON` 和 PATH，也会查找本机开发缓存。只监听 127.0.0.1，直接在本机执行代码，仅用于可信输入。
 - 接口可通过 `POST /api/run` 提交源码。成功时返回 `id`、`shareUrl`、`expiresAt`、步数及输出。Java 目标异常退出时返回 HTTP 422，保留标准输出、错误和目标退出码，不生成分享链接。通过 `GET /api/traces/:id` 读取轨迹，`GET /s/:id` 打开回放。
 - 运行沙箱（`MEMVIZ_SANDBOX=docker`，默认）：
   - 每次运行一个 `docker run --rm --network=none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534` 容器，加 `--pids-limit 64`、`--memory 256m`、`--cpus 0.5`（Java 为 `128 / 512m / 1`）、`--tmpfs /tmp`，只挂载本次临时工作目录与只读 adapter 文件。
