@@ -255,6 +255,8 @@ try {
     assert.equal(large.elements.length,100);
     assert.equal(j.stdout,'7');
     ok('Java preserves array length and reads at most 100 elements');
+    assert.deepEqual(await readdir(path.join(data,'work')), []);
+    ok('Java runs and failed programs leave no compiler directories on the host');
   } else {
     console.log('  skip Java run test (docker image missing: ' + DEFAULT_IMAGES.java + ')');
   }

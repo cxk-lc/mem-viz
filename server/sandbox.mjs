@@ -242,10 +242,12 @@ export async function runAdapter({ language, source }) {
           '-v', `${JAVA_ADAPTER_SRC}:/adapter-src:ro`,
           '-w', '/work', image,
           'sh', '-c',
+          // javac creates nested directories owned by uid 65534. Keep them
+          // on the container tmpfs so an unprivileged host can remove /work.
           `set -e
-mkdir -p /work/adapter
-javac --add-modules jdk.jdi -encoding UTF-8 -d /work/adapter $(find /adapter-src -name '*.java')
-java --add-modules jdk.jdi -cp /work/adapter memviz.Tracer --source /work/${cls}.java --out /work/trace.json --max-steps 400`,
+mkdir -p /tmp/adapter
+javac --add-modules jdk.jdi -encoding UTF-8 -d /tmp/adapter $(find /adapter-src -name '*.java')
+java --add-modules jdk.jdi -cp /tmp/adapter memviz.Tracer --source /work/${cls}.java --out /work/trace.json --max-steps 400`,
         ], {
           phase: 'Java 容器编译和运行', timeoutMs: javaDockerMs,
           onTimeout: () => stopContainer(name),
